@@ -1,0 +1,21 @@
+"""模型注册入口：导入即完成 SQLAlchemy 映射。"""
+
+from .auth import Permission, Role, User
+from .base import Base, Timed
+from .leave import LeaveBalance, LeaveRequest, LeaveType
+from .org import Department, Employee
+from .overtime import OvertimeRequest
+from .punch import Daily, Monthly, Punch, PunchCorrect
+from .schedule import (
+    Group, Schedule, ScheduleTemplate, ScheduleTemplateItem, Shift, ShiftSwap,
+    WorkCalendar,
+)
+from .support import Approval, AuditLog, Notice
+
+__all__ = [
+    "Base", "Timed", "User", "Role", "Permission", "Department", "Employee",
+    "Group", "Shift", "Schedule", "ShiftSwap", "WorkCalendar",
+    "ScheduleTemplate", "ScheduleTemplateItem", "Punch", "PunchCorrect",
+    "Daily", "Monthly", "LeaveType", "LeaveBalance", "LeaveRequest",
+    "OvertimeRequest", "Approval", "Notice", "AuditLog",
+]

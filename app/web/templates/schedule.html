@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>排班管理</h1><p>按考勤组批量生成，支持日历视图与调班审批</p></div>
+  <div class="head-actions">
+    <button class="btn" id="swapBtn">发起调班</button>
+    <button class="btn btn-primary" id="generateBtn">批量生成排班</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <div class="toolbar">
+      <label class="field"><span>员工</span><select id="filterEmployee"><option value="">全部员工</option></select></label>
+      <label class="field"><span>月份</span><input type="month" id="filterMonth"></label>
+      <button class="btn" id="prevMonth">上月</button>
+      <button class="btn" id="nextMonth">下月</button>
+      <div class="spacer"></div>
+      <button class="btn btn-ghost" id="reloadBtn">刷新</button>
+    </div>
+  </div>
+</div>
+
+<div class="tabs" id="scheduleTabs">
+  <div class="tab active" data-target="paneCalendar">日历视图</div>
+  <div class="tab" data-target="paneRecords">排班记录</div>
+  <div class="tab" data-target="paneSwaps">调班审批</div>
+</div>
+
+<div class="pane active" id="paneCalendar">
+  <section class="card">
+    <div class="card-head"><div><h2 id="calendarTitle">排班日历</h2><div class="sub">班次颜色与配置一致 · 请假/加班标记仅展示已通过单据</div></div></div>
+    <div class="card-body"><div class="calendar" id="calendar"></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneRecords">
+  <section class="card">
+    <div class="card-head"><div><h2>排班记录</h2><div class="sub" id="recordCount"></div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>日期</th><th>员工</th><th>班次</th><th>来源</th><th>状态</th><th>操作</th></tr></thead><tbody id="scheduleRows"><tr><td colspan="6" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="schedulePager"></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneSwaps">
+  <section class="card">
+    <div class="card-head"><div><h2>调班单</h2><div class="sub">审批通过后自动改写排班并重算日报</div></div><select class="input" id="swapStatus" style="width:150px"><option value="pending">待审批</option><option value="">全部状态</option><option value="approved">已通过</option><option value="rejected">已驳回</option></select></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>申请人</th><th>日期</th><th>目标班次</th><th>事由</th><th>状态</th><th>操作</th></tr></thead><tbody id="swapRows"><tr><td colspan="7" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="swapPager"></div></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('web.static', filename='js/pages/schedule.js') }}"></script>{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>工作台</h1>
+    <p id="greeting">今天也要元气满满地工作</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-primary" href="/punch">打卡管理</a>
+    <a class="btn" href="/leave">发起请假</a>
+    <a class="btn" href="/overtime">发起加班</a>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:18px">
+  <div class="stat-card"><div class="stat-label">今日打卡</div><div class="stat-value" id="statPunch">—</div><div class="stat-foot" id="statPunchFoot">加载中…</div></div>
+  <div class="stat-card"><div class="stat-label">本月出勤</div><div class="stat-value" id="statDays">—</div><div class="stat-foot">实际出勤 / 应出勤天数</div></div>
+  <div class="stat-card"><div class="stat-label">待处理审批</div><div class="stat-value" id="statTodo">—</div><div class="stat-foot">请假 · 加班 · 补卡 · 调班</div></div>
+  <div class="stat-card"><div class="stat-label">调休余额</div><div class="stat-value" id="statCompoff">—</div><div class="stat-foot">当前年度可用小时</div></div>
+</div>
+
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>今日排班</h2><div class="sub" id="todayDate"></div></div><a class="btn btn-sm" href="/schedule">查看排班</a></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>员工</th><th>班次</th><th>时间</th><th>状态</th></tr></thead><tbody id="todaySchedules"><tr><td colspan="4" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>待办审批</h2><div class="sub">点击可直接处理</div></div><span class="badge amber" id="todoBadge">0 项</span></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>类型</th><th>内容</th><th>操作</th></tr></thead><tbody id="todoList"><tr><td colspan="3" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>近 7 日考勤</h2><div class="sub">日报由打卡与审批结果自动计算</div></div><a class="btn btn-sm" href="/report">查看报表</a></div>
+  <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>日期</th><th>上班卡</th><th>下班卡</th><th>迟到</th><th>早退</th><th>工时</th><th>异常</th></tr></thead><tbody id="recentDaily"><tr><td colspan="7" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('web.static', filename='js/pages/dashboard.js') }}"></script>{% endblock %}

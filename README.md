@@ -1,1 +1,117 @@
-# my_attendance
+# 考勤管理系统
+
+项目根目录：`D:\2026\attendance-system`（VSCode 已打开此目录）。
+
+唯一设计文档：[`docs/考勤管理系统-整体架构设计文档.md`](docs/考勤管理系统-整体架构设计文档.md)。可执行建表依据：`database/schema.sql`（25 表 v2 模型）；本文负责运行、命令与验证说明。
+
+技术栈：Python 3.13 + Flask 3 + SQLAlchemy 2 + MySQL 8.0.46；前端为 Jinja2 + 原生 CSS/JS，无构建步骤。
+分层：页面（Jinja2/JS） → REST API（Blueprint） → 模块 Service → 领域层（规则引擎/审批状态机/额度账本/统计） → SQLAlchemy 模型。
+
+## 目录说明
+
+项目内：
+
+| 路径 | 内容 |
+| --- | --- |
+| `app/` | 应用代码：`__init__.py` 工厂、`config.py`、`extensions.py`、`cli.py` |
+| `app/common/` | 统一响应、异常、权限、工具 |
+| `app/models/` | 25 张表的 SQLAlchemy 模型（v2） |
+| `app/domain/` | 考勤规则引擎、审批状态机、额度账本、月报聚合 |
+| `app/modules/` | auth / schedule / punch / leave / overtime / support 六个模块 |
+| `app/web/` | 页面路由、Jinja2 模板、`static/css` 与 `static/js` 前端资源 |
+| `docs/` | 唯一设计文档：整体架构设计 |
+| `database/` | `schema.sql`（建表与基础数据）、`init.sql`（MySQL 账号与库初始化） |
+| `scripts/` | MySQL 启停、备份、备用初始化脚本 |
+| `tests/` | 领域单测与端到端冒烟测试 |
+| `.vscode/` | 工作区配置（解释器指向外部 venv） |
+
+运行环境（带绝对路径，位于项目外）：`D:\2026\mysql\`、`D:\2026\venv\`、`D:\2026\tools\`、`D:\2026\storage\`、`D:\2026\backup\`。
+
+## 快速开始
+
+```bat
+:: 1. 启动数据库（当前已启动；重启机器后需执行）
+D:\2026\attendance-system\scripts\start_mysql.bat
+
+:: 2. 进入项目目录
+cd /d D:\2026\attendance-system
+
+:: 3. 首次部署：建表 + 基础数据 + 管理员 + 演示数据
+set FLASK_APP=app
+D:\2026\venv\Scripts\python.exe -m flask init-db
+D:\2026\venv\Scripts\python.exe -m flask create-admin admin 管理员强口令 --name 管理员
+D:\2026\venv\Scripts\python.exe -m flask seed-demo
+D:\2026\venv\Scripts\python.exe -m flask create-demo-users
+
+:: 4. 开发启动（浏览器打开 http://127.0.0.1:8080）
+D:\2026\venv\Scripts\python.exe -m flask run --port 8080
+
+:: 5. 生产启动（Waitress）
+D:\2026\venv\Scripts\python.exe -m flask serve --port 8080
+
+:: 6. 运行测试
+D:\2026\venv\Scripts\python.exe -m pytest tests -q
+```
+
+运行端到端冒烟测试时请使用专用测试数据库，并在 `.env` 中将 `TEST_ADMIN_PASSWORD`
+设为该测试数据库管理员的口令。
+
+全新机器还需先用 root 执行 `database\init.sql` 创建库与开发账号。执行前请将脚本中的数据库口令占位符替换为强口令，并同步配置 `.env` 中的 `DB_PASSWORD`；脚本不会修改 root 口令。已有旧版（23 表）数据库无需重建，执行 `flask migrate-v2` 即可幂等升级到 25 表并自动并账、回填排班时间点。
+
+演示账号：
+
+| 账号 | 密码 | 角色 | 用途 |
+| --- | --- | --- | --- |
+| `admin` | 创建时由管理员设置 | 管理员/HR | 全公司数据、排班维护、各类审批、报表导出 |
+| `manager` | 首次创建时随机生成并输出一次 | 主管 | 本部门数据、审批 |
+| `zhangsan` | 首次创建时随机生成并输出一次 | 员工 | 本人数据、移动打卡、发起申请 |
+
+首次运行前，请在 `.env` 中为 `SECRET_KEY` 和 `DB_PASSWORD` 设置随机强值。演示账号密码仅在首次创建时显示，请妥善保存。
+
+## 页面入口
+
+| 页面 | 路径 | 主要能力 |
+| --- | --- | --- |
+| 工作台 | `/dashboard` | 当日排班/打卡、待办审批、近 7 日日报、调休余额 |
+| 排班管理 | `/schedule` | 月历视图、按考勤组/模板生成、班次调整、调班审批 |
+| 打卡管理 | `/punch` | 打卡流水、代打卡、补卡申请与审批 |
+| 请假管理 | `/leave` | 申请、余额、撤销、审批 |
+| 加班管理 | `/overtime` | 申请（类型由日历判定）、认定工时审批、调休余额 |
+| 考勤报表 | `/report` | 日报/月报、重算、Excel 导出 |
+| 组织与班次 | `/admin` | 员工、部门、考勤组规则、班次、工作日历、排班模板 |
+| 移动打卡 | `/m/punch` | 手机端定位打卡与当日流水 |
+
+页面模板由服务端渲染，数据交互均走 `/api`；业务规则集中在 Service 与领域层，按钮按角色权限码显隐。
+
+## 常用运维命令
+
+```bat
+flask recalc --start 2026-12-01 --end 2026-12-31    :: 重算日报
+flask recalc --month 2026-12                        :: 重算月报
+flask migrate-v2                                    :: 旧库升级到 25 表（幂等）
+flask seed-calendar --year 2026                     :: 导入年度周末基线
+```
+
+## 接口示例
+
+```http
+POST /api/auth/login        {"username":"admin","password":"管理员设置的口令"}
+POST /api/punches           {"employee_id":1,"punch_type":"in","punch_time":"2026-12-04 09:05:00"}
+POST /api/leave-requests    {"employee_id":1,"type_id":2,"start_time":"2026-12-04 14:00:00","end_time":"2026-12-04 16:00:00"}
+POST /api/overtime-requests {"employee_id":1,"start_time":"2026-12-04 18:00:00","end_time":"2026-12-04 20:00:00"}
+GET  /api/daily?employee_id=1
+GET  /api/monthly?month=2026-12
+GET  /api/reports/export?month=2026-12
+```
+
+完整接口清单见架构文档第 5.2 节。统一响应格式：`{"code":0,"message":"ok","data":{...},"trace_id":"..."}`。
+
+## 实现状态
+
+排班、打卡、请假、加班四个模块及认证、组织、审批、报表均已实现；`tests/` 下 **8 项测试全部通过**，覆盖登录、排班、打卡、请假审批、加班认定与调休入账、调班审批、补卡审批、工作日历、模板排班、日报月报与 Excel 导出。
+
+数据模型为 v2 合并后的 **25 张表**：工作日历驱动加班类型与工作日判定，排班支持模板套用与跨天时间点冗余，规则下沉到考勤组，调休统一为单一账本，加班审批支持认定工时。现有库已通过 `flask migrate-v2` 无损升级。
+
+Web 页面与移动 H5 打卡页已按架构文档实现，8 个页面经无头浏览器逐页验证：数据正常加载、无 JS 运行时错误；并跑通「请假申请 → 审批」「移动端打卡」「日历维护」「模板生成排班」「加班认定审批」交互闭环。
+
+法定节假日需每年在工作日历页维护一次（`flask seed-calendar` 仅导入周末基线）；设备台账 `attendance_device` 仍为后续扩展项。

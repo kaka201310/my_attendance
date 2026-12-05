@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>组织与班次</h1><p>部门、员工、考勤组与班次的基础配置</p></div>
+  <div class="head-actions"><button class="btn btn-primary" id="addShiftBtn">新增班次</button></div>
+</div>
+
+<div class="tabs" id="adminTabs">
+  <div class="tab active" data-target="paneEmployees">员工</div>
+  <div class="tab" data-target="paneDepartments">部门</div>
+  <div class="tab" data-target="paneGroups">考勤组</div>
+  <div class="tab" data-target="paneShifts">班次</div>
+  <div class="tab" data-target="paneCalendar">工作日历</div>
+  <div class="tab" data-target="paneTemplates">排班模板</div>
+</div>
+
+<div class="pane active" id="paneEmployees">
+  <section class="card">
+    <div class="card-head"><div><h2>员工档案</h2><div class="sub">数据范围由角色自动过滤</div></div><input class="input" id="employeeKeyword" placeholder="搜索姓名" style="width:200px"></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>工号</th><th>姓名</th><th>部门</th><th>考勤组</th><th>入职日期</th><th>状态</th></tr></thead><tbody id="employeeRows"><tr><td colspan="6" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="employeePager"></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneDepartments">
+  <section class="card">
+    <div class="card-head"><div><h2>部门</h2><div class="sub">组织树由部门档案维护</div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>部门名称</th><th>上级部门</th><th>排序</th><th>状态</th></tr></thead><tbody id="departmentRows"><tr><td colspan="5" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneGroups">
+  <section class="card">
+    <div class="card-head"><div><h2>考勤组</h2><div class="sub">规则优先级：组 > 班次 > 默认</div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>名称</th><th>工作日历</th><th>打卡方式</th><th>定位半径</th><th>规则</th></tr></thead><tbody id="groupRows"><tr><td colspan="6" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneShifts">
+  <section class="card">
+    <div class="card-head"><div><h2>班次</h2><div class="sub">起止时间、休息分钟与容忍规则</div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>名称</th><th>时间</th><th>计薪工时</th><th>休息</th><th>弹性</th><th>跨天</th><th>操作</th></tr></thead><tbody id="shiftRows"><tr><td colspan="8" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneCalendar">
+  <section class="card">
+    <div class="card-head"><div><h2>工作日历</h2><div class="sub">加班类型与工作日判定以此为准；法定节假日与调休上班日需在此维护</div></div>
+      <div class="row"><input type="month" class="input" id="calendarMonth" style="width:150px"><button class="btn btn-sm" id="calendarReload">刷新</button><button class="btn btn-sm btn-primary" id="calendarEdit">批量维护</button></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>节日</th><th>备注</th></tr></thead><tbody id="calendarRows"><tr><td colspan="4" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneTemplates">
+  <section class="card">
+    <div class="card-head"><div><h2>排班模板</h2><div class="sub">按周期套用到排班生成，休息日不生成排班</div></div><button class="btn btn-sm btn-primary" id="addTemplateBtn">新增模板</button></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>名称</th><th>周期</th><th>明细</th><th>操作</th></tr></thead><tbody id="templateRows"><tr><td colspan="5" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('web.static', filename='js/pages/admin.js') }}"></script>{% endblock %}

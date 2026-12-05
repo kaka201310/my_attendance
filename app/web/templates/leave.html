@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>请假管理</h1><p>假别配置驱动申请校验，余额冻结与扣减全程留痕</p></div>
+  <div class="head-actions"><button class="btn btn-primary" id="applyBtn">发起请假</button></div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:18px">
+  <div class="stat-card"><div class="stat-label">待审批</div><div class="stat-value" id="statPending">—</div><div class="stat-foot">当前可见范围</div></div>
+  <div class="stat-card"><div class="stat-label">本月请假</div><div class="stat-value" id="statMonth">—</div><div class="stat-foot">小时</div></div>
+  <div class="stat-card"><div class="stat-label">年假可用</div><div class="stat-value" id="statAnnual">—</div><div class="stat-foot">总额 - 已用 - 冻结</div></div>
+  <div class="stat-card"><div class="stat-label">调休可用</div><div class="stat-value" id="statCompoff">—</div><div class="stat-foot">加班折算入账</div></div>
+</div>
+
+<div class="tabs" id="leaveTabs">
+  <div class="tab active" data-target="paneLeave">请假单</div>
+  <div class="tab" data-target="paneBalance">假期余额</div>
+  <div class="tab" data-target="paneApproval">审批处理</div>
+</div>
+
+<div class="pane active" id="paneLeave">
+  <section class="card">
+    <div class="card-head"><div><h2>请假单</h2><div class="sub">待审批状态可撤销</div></div><select class="input" id="leaveStatus" style="width:150px"><option value="">全部状态</option><option value="pending">待审批</option><option value="approved">已通过</option><option value="rejected">已驳回</option><option value="cancelled">已撤销</option></select></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>假别</th><th>开始</th><th>结束</th><th>时长</th><th>事由</th><th>状态</th><th>操作</th></tr></thead><tbody id="leaveRows"><tr><td colspan="8" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="leavePager"></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneBalance">
+  <section class="card">
+    <div class="card-head"><div><h2>假期余额</h2><div class="sub">申请时冻结、通过时扣减、驳回时释放</div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>年度</th><th>假别</th><th>发放</th><th>已用</th><th>冻结</th><th>可用</th></tr></thead><tbody id="balanceRows"><tr><td colspan="6" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneApproval">
+  <section class="card">
+    <div class="card-head"><div><h2>审批处理</h2><div class="sub">通过后自动扣减余额并重算相关日期日报</div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>假别</th><th>起止时间</th><th>时长</th><th>事由</th><th>操作</th></tr></thead><tbody id="approvalRows"><tr><td colspan="6" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="approvalPager"></div></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('web.static', filename='js/pages/leave.js') }}"></script>{% endblock %}

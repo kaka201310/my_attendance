@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>移动打卡 · 考勤管理系统</title>
+  <link rel="stylesheet" href="{{ url_for('web.static', filename='css/app.css') }}">
+</head>
+<body>
+<div class="punch-mobile">
+  <div class="pm-head">
+    <h1>移动打卡</h1>
+    <p>{{ me.real_name or me.username }} · {{ {'self':'本人','dept':'本部门','all':'全公司'}.get(me.data_scope, '本人') }}</p>
+  </div>
+
+  <div class="pm-clock">
+    <div class="pm-time" id="clock">--:--:--</div>
+    <div class="pm-date" id="today"></div>
+  </div>
+
+  <section class="pm-card">
+    <button class="pm-main-btn" id="punchBtn">上班打卡</button>
+    <div class="pm-hint" id="locationHint">正在获取位置…</div>
+  </section>
+
+  <section class="pm-card" style="text-align:left">
+    <div class="row" style="margin-bottom:12px"><strong>今日打卡</strong><span class="spacer"></span><span class="badge blue" id="punchCount">0 次</span></div>
+    <div class="pm-list" id="todayPunches"><div class="muted small center">暂无记录</div></div>
+  </section>
+
+  <div class="center small muted"><a href="/dashboard">返回工作台</a> · <a href="/leave">请假</a> · <a href="/overtime">加班</a></div>
+</div>
+<div id="toast-root" class="toast-root"></div>
+<script>window.APP_ME = {{ me|tojson }};</script>
+<script src="{{ url_for('web.static', filename='js/core.js') }}"></script>
+<script src="{{ url_for('web.static', filename='js/pages/mobile.js') }}"></script>
+</body>
+</html>

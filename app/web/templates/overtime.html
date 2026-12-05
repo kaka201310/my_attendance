@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>加班管理</h1><p>申请审批与调休入账联动，加班时长计入月报</p></div>
+  <div class="head-actions"><button class="btn btn-primary" id="applyBtn">发起加班</button></div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:18px">
+  <div class="stat-card"><div class="stat-label">待审批</div><div class="stat-value" id="statPending">—</div><div class="stat-foot">当前可见范围</div></div>
+  <div class="stat-card"><div class="stat-label">本月加班</div><div class="stat-value" id="statMonth">—</div><div class="stat-foot">小时</div></div>
+  <div class="stat-card"><div class="stat-label">调休总额</div><div class="stat-value" id="statTotal">—</div><div class="stat-foot">当前年度累计入账</div></div>
+  <div class="stat-card"><div class="stat-label">调休可用</div><div class="stat-value" id="statAvailable">—</div><div class="stat-foot">总额 - 已用</div></div>
+</div>
+
+<div class="tabs" id="overtimeTabs">
+  <div class="tab active" data-target="paneOvertime">加班单</div>
+  <div class="tab" data-target="paneCompoff">调休余额</div>
+  <div class="tab" data-target="paneApproval">审批处理</div>
+</div>
+
+<div class="pane active" id="paneOvertime">
+  <section class="card">
+    <div class="card-head"><div><h2>加班单</h2><div class="sub">工作日 1:1 / 周末 1:1.5 / 法定节假日 1:2 折算调休</div></div><select class="input" id="otStatus" style="width:150px"><option value="">全部状态</option><option value="pending">待审批</option><option value="approved">已通过</option><option value="rejected">已驳回</option><option value="cancelled">已撤销</option></select></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>日期</th><th>起止时间</th><th>时长</th><th>类型</th><th>补偿</th><th>事由</th><th>状态</th></tr></thead><tbody id="otRows"><tr><td colspan="8" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="otPager"></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneCompoff">
+  <section class="card">
+    <div class="card-head"><div><h2>调休余额</h2><div class="sub">加班审批通过后自动入账</div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>年度</th><th>累计入账</th><th>已使用</th><th>可用</th></tr></thead><tbody id="compoffRows"><tr><td colspan="4" class="table-empty">加载中…</td></tr></tbody></table></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneApproval">
+  <section class="card">
+    <div class="card-head"><div><h2>审批处理</h2><div class="sub">补偿方式为调休时，通过后按类型倍率入账</div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>ID</th><th>日期</th><th>时长</th><th>类型</th><th>补偿</th><th>事由</th><th>操作</th></tr></thead><tbody id="approvalRows"><tr><td colspan="7" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="approvalPager"></div></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('web.static', filename='js/pages/overtime.js') }}"></script>{% endblock %}

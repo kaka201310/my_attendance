@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>考勤报表</h1><p>日报、月报与 Excel 导出</p></div>
+  <div class="head-actions">
+    <button class="btn" id="recalcBtn">重算考勤</button>
+    <a class="btn btn-primary" id="exportBtn" href="#">导出月报</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <div class="toolbar">
+      <label class="field"><span>月份</span><input type="month" id="filterMonth"></label>
+      <label class="field"><span>员工</span><select id="filterEmployee"><option value="">全部员工</option></select></label>
+      <button class="btn btn-primary" id="searchBtn">查询</button>
+      <div class="spacer"></div>
+      <span class="small muted" id="reportHint"></span>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:18px">
+  <div class="stat-card"><div class="stat-label">应出勤</div><div class="stat-value" id="statWorkDays">—</div><div class="stat-foot">天</div></div>
+  <div class="stat-card"><div class="stat-label">实际出勤</div><div class="stat-value" id="statActualDays">—</div><div class="stat-foot">天</div></div>
+  <div class="stat-card"><div class="stat-label">迟到 / 早退</div><div class="stat-value" id="statAbnormal">—</div><div class="stat-foot">次</div></div>
+  <div class="stat-card"><div class="stat-label">请假 / 加班</div><div class="stat-value" id="statHours">—</div><div class="stat-foot">小时</div></div>
+</div>
+
+<div class="tabs" id="reportTabs">
+  <div class="tab active" data-target="paneMonthly">月报</div>
+  <div class="tab" data-target="paneDaily">日报明细</div>
+</div>
+
+<div class="pane active" id="paneMonthly">
+  <section class="card">
+    <div class="card-head"><div><h2>月度汇总</h2><div class="sub">数据由日报聚合，支持按员工筛选</div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>员工ID</th><th>月份</th><th>应出勤</th><th>实出勤</th><th>迟到</th><th>早退</th><th>缺勤</th><th>请假(h)</th><th>加班(h)</th><th>调休(h)</th></tr></thead><tbody id="monthlyRows"><tr><td colspan="10" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="monthlyPager"></div></div>
+  </section>
+</div>
+
+<div class="pane" id="paneDaily">
+  <section class="card">
+    <div class="card-head"><div><h2>日报明细</h2><div class="sub" id="dailyRange"></div></div></div>
+    <div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>日期</th><th>员工ID</th><th>上班卡</th><th>下班卡</th><th>迟到</th><th>早退</th><th>工时</th><th>请假(h)</th><th>加班(h)</th><th>异常</th></tr></thead><tbody id="dailyRows"><tr><td colspan="10" class="table-empty">加载中…</td></tr></tbody></table></div><div class="pagination" id="dailyPager"></div></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('web.static', filename='js/pages/report.js') }}"></script>{% endblock %}

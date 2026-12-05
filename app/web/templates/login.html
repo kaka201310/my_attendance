@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 考勤管理系统</title>
+  <link rel="stylesheet" href="{{ url_for('web.static', filename='css/app.css') }}">
+</head>
+<body class="login-body">
+  <div class="login-shell">
+    <section class="login-hero">
+      <div class="brand brand-light">
+        <span class="brand-mark">A</span>
+        <span class="brand-name">考勤管理系统<small>Attendance System</small></span>
+      </div>
+      <h1>把每一次出勤<br>都变成清晰的数据</h1>
+      <p>排班、打卡、请假、加班一体闭环。规则可追溯，结果可重算。</p>
+      <div class="hero-tags"><span>排班管理</span><span>智能日报</span><span>审批留痕</span><span>月报导出</span></div>
+    </section>
+    <section class="login-panel">
+      <form class="login-card" id="loginForm">
+        <h2>欢迎回来</h2>
+        <p class="login-sub">请使用工作账号登录</p>
+        <label class="field"><span>账号</span><input id="username" name="username" autocomplete="username" placeholder="请输入用户名" required></label>
+        <label class="field"><span>密码</span><input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required></label>
+        <div class="login-error" id="loginError" hidden></div>
+        <button class="btn btn-primary btn-block" type="submit" id="loginBtn">登录</button>
+        <p class="login-tip">请使用系统管理员创建的账号登录。</p>
+      </form>
+    </section>
+  </div>
+  <div id="toast-root" class="toast-root"></div>
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const btn = document.getElementById('loginBtn');
+      const box = document.getElementById('loginError');
+      box.hidden = true;
+      btn.disabled = true;
+      btn.textContent = '登录中…';
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            username: document.getElementById('username').value.trim(),
+            password: document.getElementById('password').value
+          })
+        });
+        const body = await res.json();
+        if (!res.ok || body.code !== 0) throw new Error(body.message || '登录失败');
+        location.href = {{ next|tojson }} || '/dashboard';
+      } catch (err) {
+        box.textContent = err.message;
+        box.hidden = false;
+        btn.disabled = false;
+        btn.textContent = '登录';
+      }
+    });
+  </script>
+</body>
+</html>

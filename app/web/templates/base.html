@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · 考勤管理系统</title>
+  <link rel="stylesheet" href="{{ url_for('web.static', filename='css/app.css') }}">
+</head>
+<body data-page="{{ page }}" data-scope="{{ me.data_scope }}">
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'grid' %}<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+{%- elif name == 'calendar' %}<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M9 15h2M14 15h2"/>
+{%- elif name == 'fingerprint' %}<path d="M12 11a3 3 0 0 1 3 3v3M9 14v3M6 13a6 6 0 0 1 12 0M3 11a9 9 0 0 0 3 7M21 11a9 9 0 0 1-2 6M12 20v1"/>
+{%- elif name == 'file' %}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>
+{%- elif name == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{%- elif name == 'chart' %}<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>
+{%- elif name == 'settings' %}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3v-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V3h4v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4h-.2a1.7 1.7 0 0 0-1.6 1z"/>
+{%- elif name == 'menu' %}<path d="M4 7h16M4 12h16M4 17h16"/>
+{%- elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
+{%- elif name == 'search' %}<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+{%- elif name == 'logout' %}<path d="M10 17l5-5-5-5M15 12H3M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+{%- elif name == 'phone' %}<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>
+{%- elif name == 'refresh' %}<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>
+{%- elif name == 'download' %}<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/>
+{%- elif name == 'check' %}<path d="m5 12 4 4L19 6"/>
+{%- elif name == 'close' %}<path d="M6 6l12 12M18 6 6 18"/>
+{%- else %}<circle cx="12" cy="12" r="9"/>
+{%- endif %}
+</svg>
+{%- endmacro %}
+
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <span class="brand-mark">A</span>
+      <span class="brand-name">考勤管理系统<small>Attendance System</small></span>
+    </div>
+    <nav class="nav">
+      {% set groups = [] %}
+      {% for item in nav %}{% if item.group not in groups %}{% set _ = groups.append(item.group) %}{% endif %}{% endfor %}
+      {% for group in groups %}
+        <div class="nav-group">{{ group }}</div>
+        {% for item in nav if item.group == group %}
+          <a class="nav-item {% if page == item.key %}active{% endif %}" href="{{ url_for('web.' + item.key) }}">
+            {{ icon(item.icon) }}<span>{{ item.label }}</span>
+          </a>
+        {% endfor %}
+      {% endfor %}
+    </nav>
+    <div class="sidebar-foot">
+      <a class="nav-item" href="{{ url_for('web.mobile_punch') }}" target="_blank">{{ icon('phone') }}<span>移动端打卡</span></a>
+      <div class="scope-chip">当前数据范围：{{ {'self':'本人','dept':'本部门','all':'全公司'}.get(me.data_scope, '本人') }}</div>
+    </div>
+  </aside>
+  <div class="backdrop" id="backdrop"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="菜单">{{ icon('menu') }}</button>
+      <div class="crumb">考勤管理 <span>/</span> <strong>{{ title }}</strong></div>
+      <div class="top-actions">
+        <span class="role-tag">{{ '管理员' if 'admin' in me.roles else ('HR' if 'hr' in me.roles else ('主管' if 'manager' in me.roles else '员工')) }}</span>
+        <span class="user-chip">{{ me.real_name or me.username }}</span>
+        <a class="icon-btn" href="{{ url_for('web.logout') }}" title="退出登录" aria-label="退出登录">{{ icon('logout') }}</a>
+      </div>
+    </header>
+    <main class="content">{% block content %}{% endblock %}</main>
+  </div>
+</div>
+
+<div id="toast-root" class="toast-root"></div>
+<div id="modal-root"></div>
+<script>window.APP_ME = {{ me|tojson }};</script>
+<script src="{{ url_for('web.static', filename='js/core.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

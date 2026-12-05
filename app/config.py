@@ -1,0 +1,40 @@
+"""应用配置：环境变量优先，默认值仅用于本地开发。"""
+
+import os
+from pathlib import Path
+from secrets import token_hex
+from urllib.parse import quote_plus
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+database_url = os.getenv("DATABASE_URL")
+if not database_url:
+    db_user = quote_plus(os.getenv("DB_USER", "att_app"))
+    db_password = quote_plus(os.getenv("DB_PASSWORD", ""))
+    db_host = os.getenv("DB_HOST", "127.0.0.1")
+    db_port = os.getenv("DB_PORT", "3306")
+    db_name = os.getenv("DB_NAME", "attendance_system")
+    database_url = (
+        f"mysql+pymysql://{db_user}:{db_password}@{db_host}:{db_port}/"
+        f"{db_name}?charset=utf8mb4"
+    )
+
+
+class Config:
+    SECRET_KEY = os.getenv("SECRET_KEY") or token_hex(32)
+
+    SQLALCHEMY_DATABASE_URI = database_url
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 3600}
+
+    TZ = os.getenv("TZ", "Asia/Shanghai")
+    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BASE_DIR.parent / "storage"))
+    MAX_CONTENT_LENGTH = 10 * 1024 * 1024
+
+    # 业务参数：排班日报结算用
+    PUNCH_WINDOW_BEFORE_HOURS = 2
+    PUNCH_WINDOW_AFTER_HOURS = 4
+    OVERTIME_MULTIPLIER = {"workday": 1.5, "weekend": 2.0, "holiday": 3.0}
