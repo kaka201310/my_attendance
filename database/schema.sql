@@ -299,6 +299,20 @@ CREATE TABLE IF NOT EXISTS att_daily (
   KEY idx_date (stat_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考勤日报';
 
+CREATE TABLE IF NOT EXISTS att_recalc_task (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  employee_id BIGINT UNSIGNED NOT NULL,
+  stat_date DATE NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT 'pending/failed',
+  attempts INT NOT NULL DEFAULT 0,
+  last_error VARCHAR(500) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_emp_date (employee_id, stat_date),
+  KEY idx_status_id (status, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='日报异步重算任务';
+
 CREATE TABLE IF NOT EXISTS att_monthly (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   employee_id BIGINT UNSIGNED NOT NULL,

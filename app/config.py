@@ -39,6 +39,12 @@ class Config:
     UPLOAD_FOLDER = str(_upload_folder)
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024
 
+    # 日报异步重算 worker：业务事务只登记待重算日期，由后台任务准实时消费
+    RECALC_WORKER_ENABLED = os.getenv("RECALC_WORKER_ENABLED", "1").strip().lower() in (
+        "1", "true", "yes"
+    )
+    RECALC_WORKER_INTERVAL_SECONDS = int(os.getenv("RECALC_WORKER_INTERVAL_SECONDS", "3"))
+
     # 业务参数：排班日报结算用
     PUNCH_WINDOW_BEFORE_HOURS = 2
     PUNCH_WINDOW_AFTER_HOURS = 4

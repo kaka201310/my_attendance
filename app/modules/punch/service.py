@@ -8,8 +8,8 @@ from sqlalchemy import select
 from app.common.errors import BadRequestError, NotFoundError
 from app.common.security import scoped_employee_ids
 from app.common.utils import D, now, parse_date, parse_dt
-from app.domain import approval
-from app.domain.attendance import calculate_daily, recalc_range
+from app.domain import approval, events
+from app.domain.attendance import recalc_range
 from app.domain.report import recalc_month
 from app.extensions import db
 from app.models.org import Employee
@@ -71,7 +71,7 @@ def create_punch(data, user):
     )
     db.session.add(punch)
     db.session.flush()
-    calculate_daily(employee_id, moment.date())
+    events.mark_daily_dirty(employee_id, [moment.date()])
     db.session.commit()
     return punch.to_dict()
 
@@ -134,7 +134,7 @@ def decide_correction(correction_id, approver_id, action, comment=None):
         )
         db.session.add(punch)
         db.session.flush()
-        calculate_daily(correction.employee_id, correction.punch_date)
+        events.mark_daily_dirty(correction.employee_id, [correction.punch_date])
 
     approval.decide(correction, "punch_correct", action, approver_id, comment,
                     on_approved=apply)
@@ -173,8 +173,11 @@ def monthly_query(user, month=None, employee_id=None):
 def recalc(data, user):
     if data.get("month"):
         month = parse_date(data["month"] + "-01")
-        return {"monthly": recalc_month(data.get("employee_id"),
-                                        month.year, month.month)}
+        count = recalc_month(data.get("employee_id"), month.year, month.month)
+        db.session.commit()
+        return {"monthly": count}
     start = parse_date(data["start"]) if data.get("start") else parse_date("2000-01-01")
     end = parse_date(data["end"]) if data.get("end") else now().date()
-    return {"daily": recalc_range(data.get("employee_id"), start, end)}
+    count = recalc_range(data.get("employee_id"), start, end)
+    db.session.commit()
+    return {"daily": count}

@@ -6,6 +6,7 @@ from .leave import LeaveBalance, LeaveRequest, LeaveType
 from .org import Department, Employee
 from .overtime import OvertimeRequest
 from .punch import Daily, Monthly, Punch, PunchCorrect
+from .recalc import RecalcTask
 from .schedule import (
     Group, Schedule, ScheduleSegment, ScheduleTemplate, ScheduleTemplateItem,
     Shift, ShiftSwap, WorkCalendar,
@@ -16,6 +17,6 @@ __all__ = [
     "Base", "Timed", "User", "Role", "Permission", "Department", "Employee",
     "Group", "Shift", "Schedule", "ScheduleSegment", "ShiftSwap", "WorkCalendar",
     "ScheduleTemplate", "ScheduleTemplateItem", "Punch", "PunchCorrect",
-    "Daily", "Monthly", "LeaveType", "LeaveBalance", "LeaveRequest",
+    "Daily", "Monthly", "RecalcTask", "LeaveType", "LeaveBalance", "LeaveRequest",
     "OvertimeRequest", "Approval", "Notice", "AuditLog",
 ]

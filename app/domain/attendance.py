@@ -147,7 +147,10 @@ def calculate_daily(employee_id, day):
 
 
 def recalc_range(employee_id=None, start=None, end=None):
-    """批量重算；不传 employee_id 时处理全部在职员工。"""
+    """批量重算；不传 employee_id 时处理全部在职员工。
+
+    只修改对象，不提交事务；由调用方决定何时 commit。
+    """
     if employee_id:
         ids = [employee_id]
     else:
@@ -158,5 +161,4 @@ def recalc_range(employee_id=None, start=None, end=None):
         for day in daterange(start, end):
             if calculate_daily(emp_id, day):
                 count += 1
-    db.session.commit()
     return count

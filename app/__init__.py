@@ -46,6 +46,11 @@ def create_app(config_class=Config):
     register_errors(app)
     register_blueprints(app)
     register_commands(app)
+
+    if app.config.get("RECALC_WORKER_ENABLED") and not app.config.get("TESTING"):
+        from app.domain.events import start_worker
+
+        start_worker(app)
     return app
 
 

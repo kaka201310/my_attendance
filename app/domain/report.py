@@ -14,7 +14,10 @@ from app.models.schedule import Schedule
 
 
 def recalc_month(employee_id=None, year=None, month=None):
-    """重算指定月份；不传 employee_id 时处理全部在职员工。"""
+    """重算指定月份；不传 employee_id 时处理全部在职员工。
+
+    只修改对象，不提交事务；由调用方决定何时 commit。
+    """
     today = date.today()
     year = year or today.year
     month = month or today.month
@@ -77,5 +80,4 @@ def recalc_month(employee_id=None, year=None, month=None):
         record.recalc_at = now()
         count += 1
 
-    db.session.commit()
     return count

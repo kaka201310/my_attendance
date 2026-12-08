@@ -4,9 +4,8 @@ from sqlalchemy import select
 
 from app.common.errors import BadRequestError, NotFoundError
 from app.common.security import scoped_employee_ids
-from app.common.utils import hours_between, parse_dt
-from app.domain import approval, balance
-from app.domain.attendance import recalc_range
+from app.common.utils import daterange, hours_between, parse_dt
+from app.domain import approval, balance, events
 from app.extensions import db
 from app.models.leave import LeaveBalance, LeaveRequest, LeaveType
 
@@ -63,7 +62,10 @@ def decide(request_id, approver_id, action, comment=None):
         if leave_type.need_balance:
             balance.deduct(request.employee_id, leave_type.id,
                            request.start_time.year, request.duration_hours)
-        recalc_range(request.employee_id, request.start_time.date(), request.end_time.date())
+        events.mark_daily_dirty(
+            request.employee_id,
+            daterange(request.start_time.date(), request.end_time.date()),
+        )
 
     approval.decide(request, "leave", action, approver_id, comment,
                     on_approved=apply if action == "approve" else None)
@@ -89,7 +91,10 @@ def cancel(request_id, user):
         if leave_type.need_balance:
             balance.release(request.employee_id, leave_type.id,
                             request.start_time.year, request.duration_hours)
-        recalc_range(request.employee_id, request.start_time.date(), request.end_time.date())
+        events.mark_daily_dirty(
+            request.employee_id,
+            daterange(request.start_time.date(), request.end_time.date()),
+        )
 
     approval.cancel(request, on_cancelled=on_cancel)
     db.session.commit()

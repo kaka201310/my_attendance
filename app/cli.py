@@ -171,7 +171,7 @@ def create_demo_users_cmd():
 @click.command("migrate-v2")
 @with_appcontext
 def migrate_v2_cmd():
-    """把 23 表模型幂等升级为 26 表模型（日历/模板 + 规则下沉 + 单账本 + 时段明细）。"""
+    """把 23 表模型幂等升级为 27 表模型（日历/模板 + 规则下沉 + 单账本 + 时段明细 + 日报重算任务）。"""
     from app.models.schedule import Schedule, ScheduleSegment
     from app.modules.schedule.service import sync_schedule_segments
 
@@ -268,7 +268,7 @@ def migrate_v2_cmd():
     db.session.commit()
     seed_calendar_cmd.callback(year=date.today().year)
     click.echo(
-        f"[OK] v2 迁移完成：新增列 {changed} 个，时段明细回填 {backfilled} 条，当前为 26 表模型"
+        f"[OK] v2 迁移完成：新增列 {changed} 个，时段明细回填 {backfilled} 条，当前为 27 表模型"
     )
 
 
@@ -305,12 +305,14 @@ def recalc_cmd(employee_id, start, end, month):
     if month:
         value = parse_date(month + "-01")
         count = recalc_month(employee_id, value.year, value.month)
+        db.session.commit()
         click.echo(f"[OK] 月报重算 {count} 条")
         return
 
     begin = parse_date(start) if start else date.today().replace(day=1)
     finish = parse_date(end) if end else date.today()
     count = recalc_range(employee_id, begin, finish)
+    db.session.commit()
     click.echo(f"[OK] 日报重算 {count} 条")
 
 

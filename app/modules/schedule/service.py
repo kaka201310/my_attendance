@@ -7,8 +7,8 @@ from sqlalchemy import select
 from app.common.errors import BadRequestError, NotFoundError
 from app.common.security import scoped_employee_ids
 from app.common.utils import daterange, parse_date
-from app.domain import approval
-from app.domain.attendance import recalc_range, shift_bounds
+from app.domain import approval, events
+from app.domain.attendance import shift_bounds
 from app.extensions import db
 from app.models.org import Employee
 from app.models.schedule import (
@@ -237,8 +237,8 @@ def update_schedule(schedule_id, data):
     if "date" in data:
         schedule.schedule_date = parse_date(data["date"])
     _refresh_bounds(schedule_id)
+    events.mark_daily_dirty(schedule.employee_id, [schedule.schedule_date])
     db.session.commit()
-    recalc_range(schedule.employee_id, schedule.schedule_date, schedule.schedule_date)
     return schedule.to_dict()
 
 
@@ -293,9 +293,9 @@ def decide_swap(swap_id, approver_id, action, comment=None):
                 target.shift_id = swap.from_shift_id
                 target.source = "swap"
                 _refresh_bounds(target.id)
-        recalc_range(swap.applicant_id, swap.swap_date, swap.swap_date)
+        events.mark_daily_dirty(swap.applicant_id, [swap.swap_date])
         if swap.target_employee_id:
-            recalc_range(swap.target_employee_id, swap.swap_date, swap.swap_date)
+            events.mark_daily_dirty(swap.target_employee_id, [swap.swap_date])
 
     approval.decide(swap, "shift_swap", action, approver_id, comment, on_approved=apply)
     db.session.commit()

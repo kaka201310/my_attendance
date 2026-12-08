@@ -5,8 +5,7 @@ from sqlalchemy import select
 from app.common.errors import BadRequestError, NotFoundError
 from app.common.security import scoped_employee_ids
 from app.common.utils import D, hours_between, money, parse_dt
-from app.domain import approval, balance
-from app.domain.attendance import recalc_range
+from app.domain import approval, balance, events
 from app.extensions import db
 from app.models.org import Employee
 from app.models.leave import LeaveBalance
@@ -100,12 +99,12 @@ def decide(request_id, approver_id, action, comment=None, recognized=None):
             request.work_content = recognized["work_content"]
         if request.compensation == "compoff":
             balance.credit_compoff(request.employee_id, money(comp), request.work_date.year)
-        recalc_range(request.employee_id, request.work_date, request.work_date)
+        events.mark_daily_dirty(request.employee_id, [request.work_date])
 
     approval.decide(request, "overtime", action, approver_id, comment,
                     on_approved=apply if action == "approve" else None)
     if action != "approve":
-        recalc_range(request.employee_id, request.work_date, request.work_date)
+        events.mark_daily_dirty(request.employee_id, [request.work_date])
     db.session.commit()
     return request.to_dict()
 
