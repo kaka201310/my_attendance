@@ -4,7 +4,7 @@
 本脚本仅执行 schema.sql，不导入工作日历。
 
 用法：
-    D:\\2026\\venv\\Scripts\\python.exe D:\\2026\\attendance-system\\scripts\\init_db.py
+    python scripts/init_db.py   # 先激活本机虚拟环境
 
 前提：MySQL 已启动，且 database/init.sql 已用 root 执行过。
 """

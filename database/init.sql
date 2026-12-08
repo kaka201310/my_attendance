@@ -1,5 +1,5 @@
 -- 首次初始化：请用 root 账号执行本脚本
--- 命令：D:\2026\mysql\bin\mysql.exe -u root -p < D:\2026\attendance-system\database\init.sql
+-- 命令：mysql -u root -p < database/init.sql   （在项目根目录执行，mysql 来自本机 MySQL 的 bin 目录）
 -- 执行前请将下方占位口令替换为强口令，并同步填写到 .env 的 DB_PASSWORD。
 
 CREATE DATABASE IF NOT EXISTS attendance_system

@@ -4,3 +4,9 @@ __pycache__/
 .env
 .mypy_cache/
 *.egg-info/
+.idea/
+.workbuddy/
+.vscode/settings.local.json
+.venv/
+storage/
+backup/

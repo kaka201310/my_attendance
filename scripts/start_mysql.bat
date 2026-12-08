@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
-set "MYSQL_HOME=D:\2026\mysql"
+call "%~dp0load_local_config.bat"
+if errorlevel 1 exit /b 1
 if not exist "%MYSQL_HOME%\bin\mysqld.exe" (
   echo [ERROR] MySQL not found at %MYSQL_HOME%
   exit /b 1

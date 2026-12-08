@@ -22,6 +22,11 @@ if not database_url:
         f"{db_name}?charset=utf8mb4"
     )
 
+# 相对路径按项目根目录解析，避免依赖启动时的当前目录。
+_upload_folder = Path(os.getenv("UPLOAD_FOLDER", "storage"))
+if not _upload_folder.is_absolute():
+    _upload_folder = (BASE_DIR / _upload_folder).resolve()
+
 
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY") or token_hex(32)
@@ -31,7 +36,7 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 3600}
 
     TZ = os.getenv("TZ", "Asia/Shanghai")
-    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BASE_DIR.parent / "storage"))
+    UPLOAD_FOLDER = str(_upload_folder)
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024
 
     # 业务参数：排班日报结算用

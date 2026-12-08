@@ -1,6 +1,6 @@
 # 考勤管理系统
 
-项目根目录：`D:\2026\attendance-system`（VSCode 已打开此目录）。
+项目根目录即 Git 仓库根目录；以下路径均为相对路径。本机目录与密钥只写入 `.env`（已忽略，不入库）。
 
 唯一设计文档：[`docs/考勤管理系统-整体架构设计文档.md`](docs/考勤管理系统-整体架构设计文档.md)。可执行建表依据：`database/schema.sql`（25 表 v2 模型）；本文负责运行、命令与验证说明。
 
@@ -21,42 +21,60 @@
 | `app/web/` | 页面路由、Jinja2 模板、`static/css` 与 `static/js` 前端资源 |
 | `docs/` | 唯一设计文档：整体架构设计 |
 | `database/` | `schema.sql`（建表与基础数据）、`init.sql`（MySQL 账号与库初始化） |
-| `scripts/` | MySQL 启停、备份、备用初始化脚本 |
+| `scripts/` | MySQL 启停、备份、备用初始化脚本；`load_local_config.bat` 读取本地配置 |
 | `tests/` | 领域单测与端到端冒烟测试 |
-| `.vscode/` | 工作区配置（解释器指向外部 venv） |
+| `.vscode/` | 工作区配置（解释器使用 `${workspaceFolder}/../venv` 相对路径） |
+| `.env` | 本机配置：密钥、数据库口令、MySQL/备份目录；不入库 |
 
-运行环境（带绝对路径，位于项目外）：`D:\2026\mysql\`、`D:\2026\venv\`、`D:\2026\tools\`、`D:\2026\storage\`、`D:\2026\backup\`。
+## 本地配置（首次必做）
+
+```bat
+copy .env.example .env
+```
+
+编辑 `.env`，填写 `SECRET_KEY`、`DB_PASSWORD`、`TEST_ADMIN_PASSWORD`，以及运维脚本所需的本机目录：
+
+```dotenv
+MYSQL_HOME=<本机 MySQL 便携版目录>
+BACKUP_DIR=<本机备份目录>
+```
+
+`scripts/start_mysql.bat`、`scripts/stop_mysql.bat`、`scripts/backup.bat` 通过 `scripts/load_local_config.bat` 读取这两项；仓库中的脚本不含任何绝对路径。`.env` 已在 `.gitignore` 中，不会上传 Git。
+VS Code 解释器默认指向 `${workspaceFolder}/../venv/Scripts/python.exe`；若本机虚拟环境不在该位置，请在 VS Code 中选择本机解释器（该选择保存在本地工作区状态，不入库）。
 
 ## 快速开始
 
 ```bat
-:: 1. 启动数据库（当前已启动；重启机器后需执行）
-D:\2026\attendance-system\scripts\start_mysql.bat
+:: 1. 启动数据库（重启机器后需执行）
+scripts\start_mysql.bat
 
-:: 2. 进入项目目录
-cd /d D:\2026\attendance-system
+:: 2. 进入项目根目录（以下命令均在此目录执行）
+cd /d <项目根目录>
 
-:: 3. 首次部署：建表 + 基础数据 + 管理员 + 演示数据
+:: 3. 安装依赖（先激活本机虚拟环境）
+python -m pip install -r requirements.txt
+
+:: 4. 首次部署：建表 + 基础数据 + 管理员 + 演示数据
 set FLASK_APP=app
-D:\2026\venv\Scripts\python.exe -m flask init-db
-D:\2026\venv\Scripts\python.exe -m flask create-admin admin 管理员强口令 --name 管理员
-D:\2026\venv\Scripts\python.exe -m flask seed-demo
-D:\2026\venv\Scripts\python.exe -m flask create-demo-users
+python -m flask init-db
+python -m flask create-admin admin 管理员强口令 --name 管理员
+python -m flask seed-demo
+python -m flask create-demo-users
 
-:: 4. 开发启动（浏览器打开 http://127.0.0.1:8080）
-D:\2026\venv\Scripts\python.exe -m flask run --port 8080
+:: 5. 开发启动（浏览器打开 http://127.0.0.1:8080）
+python -m flask run --port 8080
 
-:: 5. 生产启动（Waitress）
-D:\2026\venv\Scripts\python.exe -m flask serve --port 8080
+:: 6. 生产启动（Waitress）
+python -m flask serve --port 8080
 
-:: 6. 运行测试
-D:\2026\venv\Scripts\python.exe -m pytest tests -q
+:: 7. 运行测试
+python -m pytest tests -q
 ```
 
 运行端到端冒烟测试时请使用专用测试数据库，并在 `.env` 中将 `TEST_ADMIN_PASSWORD`
 设为该测试数据库管理员的口令。
 
-全新机器还需先用 root 执行 `database\init.sql` 创建库与开发账号。执行前请将脚本中的数据库口令占位符替换为强口令，并同步配置 `.env` 中的 `DB_PASSWORD`；脚本不会修改 root 口令。已有旧版（23 表）数据库无需重建，执行 `flask migrate-v2` 即可幂等升级到 25 表并自动并账、回填排班时间点。
+全新机器还需先用 root 执行 `database/init.sql` 创建库与开发账号。执行前请将脚本中的数据库口令占位符替换为强口令，并同步配置 `.env` 中的 `DB_PASSWORD`；脚本不会修改 root 口令。已有旧版（23 表）数据库无需重建，执行 `flask migrate-v2` 即可幂等升级到 25 表并自动并账、回填排班时间点。
 
 演示账号：
 

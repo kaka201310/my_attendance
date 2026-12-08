@@ -1,5 +1,5 @@
 # 考勤管理系统 Python 依赖
-# 安装：D:\2026\venv\Scripts\python.exe -m pip install -r D:\2026\attendance-system\requirements.txt
+# 安装：激活本机虚拟环境后，在项目根目录执行 python -m pip install -r requirements.txt
 
 Flask>=3.0,<4.0
 Flask-SQLAlchemy>=3.1,<4.0
