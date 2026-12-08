@@ -5,8 +5,9 @@ from sqlalchemy import select
 from app.common.errors import BadRequestError, NotFoundError
 from app.common.security import scoped_employee_ids
 from app.common.utils import daterange, hours_between, parse_dt
-from app.domain import approval, balance, events
+from app.domain import approval, events
 from app.extensions import db
+from app.modules.leave import balance
 from app.models.leave import LeaveBalance, LeaveRequest, LeaveType
 
 

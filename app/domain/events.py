@@ -1,13 +1,17 @@
-"""日报领域事件：业务事务内登记待重算日期，后台 worker 幂等消费。
+"""领域事件：业务事务内落库，后台 worker 幂等消费。
 
-事件只携带 employee_id + 日期，不携带数据快照；处理器重读当前业务状态，
-复用 calculate_daily 这一套唯一的日报算法，因此重放天然幂等。
+两类事件：
+- 日报重算任务（RecalcTask）：只携带 employee_id + 日期，处理器重读来源数据，
+  复用 calculate_daily 这一套唯一实现，重放幂等。
+- 通用领域事件（DomainEvent）：按 (event_type, ref_id) 唯一，
+  用于加班审批向请假与额度域入账调休等跨域协作。
 """
 
 from flask import current_app
 from sqlalchemy import select
 
 from app.extensions import db, scheduler
+from app.models.domain_event import DomainEvent
 from app.models.recalc import RecalcTask
 
 
@@ -75,18 +79,85 @@ def process_pending(limit=50):
     return done, failed
 
 
+def emit_domain_event(event_type, employee_id, ref_id, payload=None):
+    """在同一业务事务内登记领域事件；同一单据同一类型只入账一次。"""
+    event = db.session.scalar(
+        select(DomainEvent).where(
+            DomainEvent.event_type == event_type,
+            DomainEvent.ref_id == ref_id,
+        )
+    )
+    if event is not None:
+        if event.status == "failed":
+            event.status = "pending"
+            event.attempts = 0
+            event.last_error = None
+            event.payload = payload
+        return False
+    db.session.add(DomainEvent(
+        event_type=event_type, employee_id=employee_id,
+        ref_id=ref_id, payload=payload or {},
+    ))
+    db.session.flush()
+    return True
+
+
+def _handle_overtime_compoff(event):
+    """调休入账：由请假与额度模块负责，加班模块不直接依赖账本。"""
+    from app.modules.leave.balance import credit_compoff
+
+    payload = event.payload or {}
+    credit_compoff(event.employee_id, payload["hours"], payload.get("year"))
+
+
+_EVENT_HANDLERS = {"overtime_compoff": _handle_overtime_compoff}
+
+
+def process_domain_events(limit=50):
+    """消费通用领域事件，返回 (成功数, 失败数)。"""
+    events = db.session.scalars(
+        select(DomainEvent)
+        .where(DomainEvent.status == "pending")
+        .order_by(DomainEvent.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    ).all()
+    if not events:
+        return 0, 0
+
+    done = failed = 0
+    for event in events:
+        try:
+            handler = _EVENT_HANDLERS.get(event.event_type)
+            if handler is None:
+                raise ValueError(f"未注册的领域事件类型: {event.event_type}")
+            handler(event)
+            db.session.delete(event)
+            done += 1
+        except Exception as exc:
+            event.attempts += 1
+            event.status = "failed"
+            event.last_error = str(exc)[:500]
+            failed += 1
+    db.session.commit()
+    return done, failed
+
+
 def run_pending(app, limit=50):
     """APScheduler 任务入口：自带应用上下文和异常回滚。"""
     with app.app_context():
         try:
-            done, failed = process_pending(limit)
+            daily_done, daily_failed = process_pending(limit)
+            event_done, event_failed = process_domain_events(limit)
+            done = daily_done + event_done
+            failed = daily_failed + event_failed
             if done or failed:
                 current_app.logger.info(
-                    "日报异步重算：成功 %d 条，失败 %d 条", done, failed
+                    "领域事件处理：成功 %d 条，失败 %d 条", done, failed
                 )
         except Exception:
             db.session.rollback()
-            current_app.logger.exception("日报异步重算任务处理失败")
+            current_app.logger.exception("领域事件处理失败")
 
 
 def start_worker(app):
@@ -99,7 +170,7 @@ def start_worker(app):
         trigger="interval",
         seconds=interval,
         args=[app],
-        id="daily-recalc-worker",
+        id="domain-event-worker",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

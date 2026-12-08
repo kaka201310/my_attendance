@@ -313,6 +313,22 @@ CREATE TABLE IF NOT EXISTS att_recalc_task (
   KEY idx_status_id (status, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='日报异步重算任务';
 
+CREATE TABLE IF NOT EXISTS att_domain_event (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_type VARCHAR(32) NOT NULL,
+  employee_id BIGINT UNSIGNED NOT NULL,
+  ref_id BIGINT UNSIGNED NOT NULL COMMENT '业务单据 ID',
+  payload JSON DEFAULT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT 'pending/failed',
+  attempts INT NOT NULL DEFAULT 0,
+  last_error VARCHAR(500) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_type_ref (event_type, ref_id),
+  KEY idx_status_id (status, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='领域事件表';
+
 CREATE TABLE IF NOT EXISTS att_monthly (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   employee_id BIGINT UNSIGNED NOT NULL,

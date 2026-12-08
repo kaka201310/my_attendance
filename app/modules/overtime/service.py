@@ -5,10 +5,10 @@ from sqlalchemy import select
 from app.common.errors import BadRequestError, NotFoundError
 from app.common.security import scoped_employee_ids
 from app.common.utils import D, hours_between, money, parse_dt
-from app.domain import approval, balance, events
+from app.domain import approval, events
 from app.extensions import db
 from app.models.org import Employee
-from app.models.leave import LeaveBalance
+from app.models.leave import LeaveBalance, LeaveType
 from app.models.overtime import OvertimeRequest
 from app.models.schedule import Group, WorkCalendar
 
@@ -98,7 +98,10 @@ def decide(request_id, approver_id, action, comment=None, recognized=None):
         if recognized.get("work_content"):
             request.work_content = recognized["work_content"]
         if request.compensation == "compoff":
-            balance.credit_compoff(request.employee_id, money(comp), request.work_date.year)
+            events.emit_domain_event(
+                "overtime_compoff", request.employee_id, request.id,
+                {"hours": str(comp), "year": request.work_date.year},
+            )
         events.mark_daily_dirty(request.employee_id, [request.work_date])
 
     approval.decide(request, "overtime", action, approver_id, comment,
@@ -111,7 +114,7 @@ def decide(request_id, approver_id, action, comment=None, recognized=None):
 
 def compoff(user, employee_id=None):
     """调休余额统一从 lv_balance 的 compoff 账本读取。"""
-    type_id = balance.comp_type_id()
+    type_id = db.session.scalar(select(LeaveType.id).where(LeaveType.code == "compoff"))
     if not type_id:
         return []
     query = select(LeaveBalance).where(LeaveBalance.type_id == type_id)

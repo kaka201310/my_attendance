@@ -2,7 +2,7 @@
 
 项目根目录即 Git 仓库根目录；以下路径均为相对路径。本机目录与密钥只写入 `.env`（已忽略，不入库）。
 
-唯一设计文档：[`docs/考勤管理系统-整体架构设计文档.md`](docs/考勤管理系统-整体架构设计文档.md)。可执行建表依据：`database/schema.sql`（27 表 v2 模型）；本文负责运行、命令与验证说明。
+唯一设计文档：[`docs/考勤管理系统-整体架构设计文档.md`](docs/考勤管理系统-整体架构设计文档.md)。可执行建表依据：`database/schema.sql`（28 表 v2 模型）；本文负责运行、命令与验证说明。
 
 技术栈：Python 3.13 + Flask 3 + SQLAlchemy 2 + MySQL 8.0.46；前端为 Jinja2 + 原生 CSS/JS，无构建步骤。
 分层：页面（Jinja2/JS） → REST API（Blueprint） → 模块 Service → 领域层（规则引擎/审批状态机/额度账本/统计） → SQLAlchemy 模型。
@@ -15,7 +15,7 @@
 | --- | --- |
 | `app/` | 应用代码：`__init__.py` 工厂、`config.py`、`extensions.py`、`cli.py` |
 | `app/common/` | 统一响应、异常、权限、工具 |
-| `app/models/` | 27 张表的 SQLAlchemy 模型（v2） |
+| `app/models/` | 28 张表的 SQLAlchemy 模型（v2） |
 | `app/domain/` | 考勤规则引擎、审批状态机、额度账本、月报聚合 |
 | `app/modules/` | auth / schedule / punch / leave / overtime / support 六个模块 |
 | `app/web/` | 页面路由、Jinja2 模板、`static/css` 与 `static/js` 前端资源 |
@@ -74,7 +74,7 @@ python -m pytest tests -q
 运行端到端冒烟测试时请使用专用测试数据库，并在 `.env` 中将 `TEST_ADMIN_PASSWORD`
 设为该测试数据库管理员的口令。
 
-全新机器还需先用 root 执行 `database/init.sql` 创建库与开发账号。执行前请将脚本中的数据库口令占位符替换为强口令，并同步配置 `.env` 中的 `DB_PASSWORD`；脚本不会修改 root 口令。已有旧版（23 表）数据库无需重建，执行 `flask migrate-v2` 即可幂等升级到 27 表并自动并账、回填排班时间点。
+全新机器还需先用 root 执行 `database/init.sql` 创建库与开发账号。执行前请将脚本中的数据库口令占位符替换为强口令，并同步配置 `.env` 中的 `DB_PASSWORD`；脚本不会修改 root 口令。已有旧版（23 表）数据库无需重建，执行 `flask migrate-v2` 即可幂等升级到 28 表并自动并账、回填排班时间点。
 
 演示账号：
 
@@ -106,7 +106,7 @@ python -m pytest tests -q
 ```bat
 flask recalc --start 2026-12-01 --end 2026-12-31    :: 重算日报
 flask recalc --month 2026-12                        :: 重算月报
-flask migrate-v2                                    :: 旧库升级到 27 表（幂等）
+flask migrate-v2                                    :: 旧库升级到 28 表（幂等）
 flask seed-calendar --year 2026                     :: 导入年度周末基线
 ```
 
@@ -126,11 +126,11 @@ GET  /api/reports/export?month=2026-12
 
 ## 实现状态
 
-排班、打卡、请假、加班四个模块及认证、组织、审批、报表均已实现；`tests/` 下 **8 项测试全部通过**，覆盖登录、排班、打卡、请假审批、加班认定与调休入账、调班审批、补卡审批、工作日历、模板排班、日报月报与 Excel 导出。
+排班、打卡、请假、加班四个模块及认证、组织、审批、报表均已实现；`tests/` 下 **9 项测试全部通过**，覆盖登录、排班、打卡、请假审批、加班认定与调休入账、调班审批、补卡审批、工作日历、模板排班、日报月报与 Excel 导出，以及重算任务的去重与消费。
 
-数据模型为 v2 合并后的 **27 张表**：工作日历驱动加班类型与工作日判定，排班支持模板套用与跨天时间点冗余，`att_schedule_segment` 在生成排班时物化工时/休息段，规则下沉到考勤组，调休统一为单一账本，加班审批支持认定工时。现有库已通过 `flask migrate-v2` 无损升级并回填历史时段明细。
+数据模型为 v2 合并后的 **28 张表**：工作日历驱动加班类型与工作日判定，排班支持模板套用与跨天时间点冗余，`att_schedule_segment` 在生成排班时物化工时/休息段，规则下沉到考勤组，调休统一为单一账本，加班审批支持认定工时。现有库已通过 `flask migrate-v2` 无损升级并回填历史时段明细。
 
-日报为异步准实时：业务操作只在同事务内向 `att_recalc_task` 登记待重算日期，后台 worker 每 3 秒去重消费并调用唯一实现 `calculate_daily`；月报保持手动触发（`flask recalc --month` 或 `/api/daily/recalc`）。失败任务保留在表中，`flask recalc --start ... --end ...` 可兜底重算；`.env` 中 `RECALC_WORKER_ENABLED=0` 可关闭 worker。
+日报为异步准实时：业务操作只在同事务内向 `att_recalc_task` 登记待重算日期，后台 worker 每 3 秒去重消费并调用唯一实现 `calculate_daily`；月报保持手动触发（`flask recalc --month` 或 `/api/daily/recalc`）。加班审批的调休入账同样改为领域事件：只写 `att_domain_event`，由请假与额度模块消费入账，加班模块不再直接写入账本（余额查询仍直接读 `lv_balance`）。失败事件保留在表中，`.env` 中 `RECALC_WORKER_ENABLED=0` 可关闭 worker。
 
 Web 页面与移动 H5 打卡页已按架构文档实现，8 个页面经无头浏览器逐页验证：数据正常加载、无 JS 运行时错误；并跑通「请假申请 → 审批」「移动端打卡」「日历维护」「模板生成排班」「加班认定审批」交互闭环。
 

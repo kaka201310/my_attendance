@@ -4,6 +4,7 @@ import os
 from datetime import date, timedelta
 
 from app import create_app
+from app.domain.events import process_domain_events
 
 DAY = date.today().isoformat()
 MONTH = date.today().strftime("%Y-%m")
@@ -104,7 +105,8 @@ def test_swap_and_correction_flow():
 
 def test_v2_calendar_template_and_recognition():
     """v2 模型：日历判定、模板排班、审批认定与单一调休账本。"""
-    client = create_app().test_client()
+    app = create_app()
+    client = app.test_client()
     assert login_as_admin(client).get_json()["code"] == 0
 
     # 工作日历：周末日期应判定为 weekend
@@ -151,6 +153,10 @@ def test_v2_calendar_template_and_recognition():
     ot_id = ot["data"]["id"]
     assert ot["data"]["ot_type"] in ("weekend", "makeup_work")
 
+    # 先消费前序测试遗留的调休事件，避免计入本次增量
+    with app.app_context():
+        process_domain_events()
+
     before = client.get("/api/leave-balances?employee_id=1").get_json()["data"]
     before_comp = sum(float(r["remaining_hours"]) for r in before if r["type_name"] == "调休")
 
@@ -162,6 +168,11 @@ def test_v2_calendar_template_and_recognition():
     assert approved["data"]["actual_hours"] == 1.5
     assert approved["data"]["comp_hours"] == 2
     assert approved["data"]["work_content"] == "版本发布值守"
+
+    # 调休入账已改为领域事件，测试环境 worker 关闭，这里手动消费一次
+    with app.app_context():
+        done, failed = process_domain_events()
+        assert done >= 1 and failed == 0
 
     after = client.get("/api/leave-balances?employee_id=1").get_json()["data"]
     after_comp = sum(float(r["remaining_hours"]) for r in after if r["type_name"] == "调休")

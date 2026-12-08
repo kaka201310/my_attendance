@@ -2,6 +2,7 @@
 
 from .auth import Permission, Role, User
 from .base import Base, Timed
+from .domain_event import DomainEvent
 from .leave import LeaveBalance, LeaveRequest, LeaveType
 from .org import Department, Employee
 from .overtime import OvertimeRequest
@@ -14,7 +15,7 @@ from .schedule import (
 from .support import Approval, AuditLog, Notice
 
 __all__ = [
-    "Base", "Timed", "User", "Role", "Permission", "Department", "Employee",
+    "Base", "Timed", "DomainEvent", "User", "Role", "Permission", "Department", "Employee",
     "Group", "Shift", "Schedule", "ScheduleSegment", "ShiftSwap", "WorkCalendar",
     "ScheduleTemplate", "ScheduleTemplateItem", "Punch", "PunchCorrect",
     "Daily", "Monthly", "RecalcTask", "LeaveType", "LeaveBalance", "LeaveRequest",
