@@ -1,5 +1,7 @@
 """排班业务：日历判定、模板套用、班次展开、调班与规则配置。"""
 
+from datetime import timedelta
+
 from sqlalchemy import select
 
 from app.common.errors import BadRequestError, NotFoundError
@@ -10,8 +12,8 @@ from app.domain.attendance import recalc_range, shift_bounds
 from app.extensions import db
 from app.models.org import Employee
 from app.models.schedule import (
-    Group, Schedule, ScheduleTemplate, ScheduleTemplateItem, Shift, ShiftSwap,
-    WorkCalendar,
+    Group, Schedule, ScheduleSegment, ScheduleTemplate, ScheduleTemplateItem,
+    Shift, ShiftSwap, WorkCalendar,
 )
 
 RULE_FIELDS = (
@@ -64,15 +66,71 @@ def update_shift(shift_id, data):
     return shift.to_dict()
 
 
-def _refresh_bounds(schedule_id):
-    """按班次配置重算单条排班的完整时间点。"""
-    schedule = db.session.get(Schedule, schedule_id)
-    if not schedule or not schedule.shift_id:
-        return
+def sync_schedule_segments(schedule):
+    """按排班快照物化时段明细；休息日（shift_id 为空）不生成时段。"""
+    old = db.session.scalars(
+        select(ScheduleSegment).where(ScheduleSegment.schedule_id == schedule.id)
+    ).all()
+    if old:
+        for row in old:
+            db.session.delete(row)
+        db.session.flush()
+
+    if not schedule.shift_id:
+        return 0
     shift = db.session.get(Shift, schedule.shift_id)
-    if not shift:
+    if shift is None:
+        return 0
+
+    start_at = schedule.shift_start
+    end_at = schedule.shift_end
+    if not start_at or not end_at:
+        start_at, end_at = shift_bounds(schedule.schedule_date, shift)
+    total = int((end_at - start_at).total_seconds() // 60)
+    break_minutes = max(0, int(shift.break_minutes or 0))
+
+    if 0 < break_minutes < total:
+        work_end = end_at - timedelta(minutes=break_minutes)
+        work_minutes = int(shift.work_minutes or 0) or int(
+            (work_end - start_at).total_seconds() // 60
+        )
+        rows = (
+            (1, "work", start_at, work_end, work_minutes, 1),
+            (2, "break", work_end, end_at, break_minutes, 0),
+        )
+    else:
+        work_minutes = int(shift.work_minutes or 0) or total
+        rows = ((1, "work", start_at, end_at, work_minutes, 1),)
+
+    for no, seg_type, begin, finish, minutes, paid in rows:
+        db.session.add(ScheduleSegment(
+            schedule_id=schedule.id,
+            employee_id=schedule.employee_id,
+            schedule_date=schedule.schedule_date,
+            group_id=schedule.group_id,
+            segment_no=no,
+            segment_type=seg_type,
+            plan_start=begin,
+            plan_end=finish,
+            plan_minutes=minutes,
+            is_paid=paid,
+            source=schedule.source or "generate",
+            status=schedule.status or "normal",
+        ))
+    return len(rows)
+
+
+def _refresh_bounds(schedule_id):
+    """按班次配置重算单条排班的完整时间点，并同步时段明细。"""
+    schedule = db.session.get(Schedule, schedule_id)
+    if schedule is None:
         return
-    schedule.shift_start, schedule.shift_end = shift_bounds(schedule.schedule_date, shift)
+    shift = db.session.get(Shift, schedule.shift_id) if schedule.shift_id else None
+    if shift:
+        schedule.shift_start, schedule.shift_end = shift_bounds(schedule.schedule_date, shift)
+    else:
+        schedule.shift_start = schedule.shift_end = None
+    sync_schedule_segments(schedule)
 
 
 def schedule_query(user, employee_id=None, start=None, end=None):
@@ -146,18 +204,24 @@ def generate(group_id, start, end, shift_id=1, employee_ids=None, template_id=No
     ).all())
 
     created = 0
+    new_schedules = []
     for employee in employees:
         for day, day_shift_id in plans:
             if (employee.id, day) in existing:
                 continue
             shift = db.session.get(Shift, day_shift_id)
             start_at, end_at = shift_bounds(day, shift) if shift else (None, None)
-            db.session.add(Schedule(
+            schedule = Schedule(
                 employee_id=employee.id, schedule_date=day, shift_id=day_shift_id,
                 shift_start=start_at, shift_end=end_at, group_id=group_id,
                 source="template" if template_id else "generate",
-            ))
+            )
+            db.session.add(schedule)
+            new_schedules.append(schedule)
             created += 1
+    db.session.flush()
+    for schedule in new_schedules:
+        sync_schedule_segments(schedule)
     db.session.commit()
     return {"created": created, "days": len(plans), "employees": len(employees),
             "source": "template" if template_id else "group"}

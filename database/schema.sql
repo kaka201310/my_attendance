@@ -172,6 +172,30 @@ CREATE TABLE IF NOT EXISTS att_schedule (
   KEY idx_date (schedule_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='排班表';
 
+-- 排班时段明细：生成排班时从班次物化，休息段显式记录；日报仍读 att_schedule 冗余字段
+CREATE TABLE IF NOT EXISTS att_schedule_segment (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  schedule_id BIGINT UNSIGNED NOT NULL COMMENT '关联 att_schedule.id',
+  employee_id BIGINT UNSIGNED NOT NULL,
+  schedule_date DATE NOT NULL,
+  group_id BIGINT UNSIGNED DEFAULT NULL COMMENT '冗余考勤组，便于按日期+组查询',
+  segment_no SMALLINT NOT NULL COMMENT '当日第几段，从 1 开始',
+  segment_type VARCHAR(16) NOT NULL COMMENT 'work/break/ot/rest_day',
+  plan_start DATETIME NOT NULL COMMENT '计划开始，跨天已顺延到次日',
+  plan_end DATETIME NOT NULL COMMENT '计划结束，跨天已顺延到次日',
+  plan_minutes INT NOT NULL DEFAULT 0 COMMENT '本段计划分钟数',
+  is_paid TINYINT NOT NULL DEFAULT 1 COMMENT '是否计薪/计入工时；break=0',
+  source VARCHAR(16) NOT NULL DEFAULT 'generate' COMMENT 'generate/template/manual/swap',
+  status VARCHAR(16) NOT NULL DEFAULT 'normal' COMMENT 'normal/cancelled',
+  remark VARCHAR(255) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_schedule_seg (schedule_id, segment_no),
+  KEY idx_emp_date (employee_id, schedule_date, segment_no),
+  KEY idx_date_group (schedule_date, group_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='排班时段明细（物化快照，休息段显式记录）';
+
 CREATE TABLE IF NOT EXISTS schedule_template (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(64) NOT NULL,

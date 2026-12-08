@@ -71,6 +71,7 @@ def seed_demo_cmd():
     from app.models.org import Department, Employee
     from app.models.punch import Punch
     from app.models.schedule import Group, Schedule
+    from app.modules.schedule.service import sync_schedule_segments
 
     today = date.today()
     month_start = today.replace(day=1)
@@ -103,8 +104,11 @@ def seed_demo_cmd():
                                        Schedule.schedule_date == day)
             )
             if not exists:
-                db.session.add(Schedule(employee_id=emp.id, schedule_date=day,
-                                        shift_id=1, group_id=group.id, source="generate"))
+                schedule = Schedule(employee_id=emp.id, schedule_date=day,
+                                    shift_id=1, group_id=group.id, source="generate")
+                db.session.add(schedule)
+                db.session.flush()
+                sync_schedule_segments(schedule)
                 created += 1
             if day < today:
                 for kind, hour in (("in", 9), ("out", 18)):
@@ -167,7 +171,10 @@ def create_demo_users_cmd():
 @click.command("migrate-v2")
 @with_appcontext
 def migrate_v2_cmd():
-    """把 23 表模型幂等升级为 25 表模型（日历/模板 + 规则下沉 + 单账本）。"""
+    """把 23 表模型幂等升级为 26 表模型（日历/模板 + 规则下沉 + 单账本 + 时段明细）。"""
+    from app.models.schedule import Schedule, ScheduleSegment
+    from app.modules.schedule.service import sync_schedule_segments
+
     path = Path(current_app.root_path).parent / "database" / "schema.sql"
     with db.engine.connect() as conn:
         for statement in path.read_text(encoding="utf-8").split(";"):
@@ -209,6 +216,19 @@ def migrate_v2_cmd():
                 changed += 1
     db.session.commit()
 
+    # 排班时段明细：历史排班按现有班次幂等物化 work/break 段
+    backfilled = 0
+    for schedule in db.session.scalars(
+        select(Schedule).where(Schedule.shift_id.is_not(None))
+    ).all():
+        exists = db.session.scalar(
+            select(ScheduleSegment.id).where(ScheduleSegment.schedule_id == schedule.id)
+        )
+        if not exists:
+            sync_schedule_segments(schedule)
+            backfilled += 1
+    db.session.commit()
+
     # 调休并账：lv_balance 已是主账本，仅补齐缺失行，再删除旧表
     tables = {row[0] for row in db.session.execute(text("SHOW TABLES"))}
     if "ot_compoff" in tables:
@@ -247,7 +267,9 @@ def migrate_v2_cmd():
     """))
     db.session.commit()
     seed_calendar_cmd.callback(year=date.today().year)
-    click.echo(f"[OK] v2 迁移完成：新增列 {changed} 个，当前为 25 表模型")
+    click.echo(
+        f"[OK] v2 迁移完成：新增列 {changed} 个，时段明细回填 {backfilled} 条，当前为 26 表模型"
+    )
 
 
 @click.command("seed-calendar")

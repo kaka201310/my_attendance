@@ -110,6 +110,38 @@ class Schedule(Timed):
         }
 
 
+class ScheduleSegment(Timed):
+    """排班时段明细：排班生成时物化的时段快照，休息段显式记录。"""
+
+    __tablename__ = "att_schedule_segment"
+
+    schedule_id = db.Column(db.BigInteger, nullable=False)
+    employee_id = db.Column(db.BigInteger, nullable=False)
+    schedule_date = db.Column(db.Date, nullable=False)
+    group_id = db.Column(db.BigInteger)
+    segment_no = db.Column(db.SmallInteger, nullable=False)
+    segment_type = db.Column(db.String(16), nullable=False)
+    plan_start = db.Column(db.DateTime, nullable=False)
+    plan_end = db.Column(db.DateTime, nullable=False)
+    plan_minutes = db.Column(db.Integer, nullable=False, default=0)
+    is_paid = db.Column(db.SmallInteger, nullable=False, default=1)
+    source = db.Column(db.String(16), nullable=False, default="generate")
+    status = db.Column(db.String(16), nullable=False, default="normal")
+    remark = db.Column(db.String(255))
+
+    def to_dict(self, fields=None):
+        return {
+            "id": self.id, "schedule_id": self.schedule_id,
+            "employee_id": self.employee_id,
+            "date": self.schedule_date.isoformat(),
+            "segment_no": self.segment_no, "segment_type": self.segment_type,
+            "plan_start": self.plan_start.isoformat(sep=" "),
+            "plan_end": self.plan_end.isoformat(sep=" "),
+            "plan_minutes": self.plan_minutes, "is_paid": bool(self.is_paid),
+            "source": self.source, "status": self.status,
+        }
+
+
 class ScheduleTemplate(Timed):
     __tablename__ = "schedule_template"
 
