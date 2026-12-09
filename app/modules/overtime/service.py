@@ -8,7 +8,7 @@ from app.common.utils import D, hours_between, money, parse_dt
 from app.domain import approval, events
 from app.extensions import db
 from app.models.org import Employee
-from app.models.leave import LeaveBalance, LeaveType
+from app.models.leave import LeaveType
 from app.models.overtime import OvertimeRequest
 from app.models.schedule import Group, WorkCalendar
 
@@ -100,7 +100,8 @@ def decide(request_id, approver_id, action, comment=None, recognized=None):
         if request.compensation == "compoff":
             events.emit_domain_event(
                 "overtime_compoff", request.employee_id, request.id,
-                {"hours": str(comp), "year": request.work_date.year},
+                {"hours": str(comp), "year": request.work_date.year,
+                 "work_date": request.work_date.isoformat()},
             )
         events.mark_daily_dirty(request.employee_id, [request.work_date])
 
@@ -113,18 +114,17 @@ def decide(request_id, approver_id, action, comment=None, recognized=None):
 
 
 def compoff(user, employee_id=None):
-    """调休余额统一从 lv_balance 的 compoff 账本读取。"""
-    type_id = db.session.scalar(select(LeaveType.id).where(LeaveType.code == "compoff"))
+    """调休余额由请假域的按天重放汇总得出。"""
+    from app.modules.leave.balance import comp_type_id, summary
+
+    type_id = comp_type_id()
     if not type_id:
         return []
-    query = select(LeaveBalance).where(LeaveBalance.type_id == type_id)
     if employee_id:
-        query = query.where(LeaveBalance.employee_id == employee_id)
+        targets = [employee_id]
     else:
         visible = scoped_employee_ids(user)
-        if visible is not None:
-            query = query.where(LeaveBalance.employee_id.in_(visible or [-1]))
-    return [{
-        **row.to_dict(),
-        "remaining_hours": float(row.remaining),
-    } for row in db.session.scalars(query.order_by(LeaveBalance.year.desc())).all()]
+        targets = visible if visible is not None else db.session.scalars(
+            select(Employee.id)
+        ).all()
+    return [{**summary(emp, type_id), "employee_id": emp} for emp in targets]

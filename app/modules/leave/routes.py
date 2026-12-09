@@ -30,8 +30,10 @@ def list_requests():
 @login_required
 def apply_leave():
     data = request.get_json(silent=True) or {}
-    if not data.get("type_id") or not data.get("start_time") or not data.get("end_time"):
-        raise BadRequestError("type_id / start_time / end_time 必填")
+    if not data.get("days") and not (
+        data.get("type_id") and data.get("start_time") and data.get("end_time")
+    ):
+        raise BadRequestError("days 或 type_id / start_time / end_time 必填")
     return ok(service.create(_employee(), data))
 
 
@@ -50,6 +52,25 @@ def approve_leave(request_id):
 @login_required
 def cancel_leave(request_id):
     return ok(service.cancel(request_id, current_user))
+
+
+@bp.delete("/leave-days/<int:day_id>")
+@login_required
+def delete_leave_day(day_id):
+    """单天删除：审批前员工可删，审批后需数据范围为 all 的管理员。"""
+    from app.common.errors import ForbiddenError
+    from app.common.security import own_employee_id
+    from app.extensions import db
+    from app.models.leave import LeaveRequest, LeaveRequestDay
+
+    day = db.session.get(LeaveRequestDay, day_id)
+    if day is None:
+        raise ForbiddenError("请假明细不存在")
+    request_row = db.session.get(LeaveRequest, day.request_id)
+    if request_row.status in ("approved", "rejected", "cancelled") and current_user.data_scope != "all":
+        raise ForbiddenError("已审批单据只有管理员可以删除明细")
+    data = request.get_json(silent=True) or {}
+    return ok(service.delete_day(day_id, current_user, data.get("reason")))
 
 
 @bp.get("/leave-balances")

@@ -9,7 +9,7 @@ from flask import current_app
 from flask.cli import with_appcontext
 from sqlalchemy import select, text
 
-from app.common.utils import parse_date
+from app.common.utils import D, money, parse_date
 from app.extensions import db
 
 
@@ -171,7 +171,7 @@ def create_demo_users_cmd():
 @click.command("migrate-v2")
 @with_appcontext
 def migrate_v2_cmd():
-    """把 23 表模型幂等升级为 28 表模型（日历/模板 + 规则下沉 + 单账本 + 时段明细 + 日报重算任务）。"""
+    """把旧模型幂等升级为当前模型（日历/模板 + 规则下沉 + 时段明细 + 事件 + 批次额度/按天假单）。"""
     from app.models.schedule import Schedule, ScheduleSegment
     from app.modules.schedule.service import sync_schedule_segments
 
@@ -229,25 +229,75 @@ def migrate_v2_cmd():
             backfilled += 1
     db.session.commit()
 
-    # 调休并账：lv_balance 已是主账本，仅补齐缺失行，再删除旧表
+    # 旧版 ot_compoff 并入调休授予批次
     tables = {row[0] for row in db.session.execute(text("SHOW TABLES"))}
     if "ot_compoff" in tables:
         type_id = db.session.scalar(text("SELECT id FROM lv_type WHERE code='compoff'"))
-        rows = db.session.execute(text(
+        for employee_id, year, total, used in db.session.execute(text(
             "SELECT employee_id, year, total_hours, used_hours FROM ot_compoff"
-        )).all()
-        for employee_id, year, total, used in rows:
-            exists = db.session.scalar(text(
-                "SELECT id FROM lv_balance WHERE employee_id=:e AND type_id=:t AND year=:y"
-            ), {"e": employee_id, "t": type_id, "y": year})
-            if not exists:
-                db.session.execute(text(
-                    "INSERT INTO lv_balance (employee_id, type_id, year, total_hours, used_hours) "
-                    "VALUES (:e, :t, :y, :total, :used)"
-                ), {"e": employee_id, "t": type_id, "y": year, "total": total, "used": used})
+        )).all():
+            db.session.execute(text(
+                "INSERT INTO lv_grant (employee_id, type_id, source, source_year, "
+                "granted_hours, opening_hours, valid_from, valid_to, status, remark) "
+                "VALUES (:e, :t, 'imported', :y, :total, :used, :f, :to, 'active', :r)"
+            ), {"e": employee_id, "t": type_id, "y": year, "total": total,
+                "used": used, "f": date(year, 1, 1), "to": date(year, 12, 31),
+                "r": "ot_compoff 存量导入"})
         db.session.execute(text("DROP TABLE ot_compoff"))
         db.session.commit()
-        click.echo("[OK] 调休账本已并入 lv_balance，ot_compoff 已删除")
+        click.echo("[OK] ot_compoff 已并入 lv_grant 授予批次")
+
+    # lv_balance 存量余额 -> lv_grant 批次（期初已用记入 opening_hours）
+    if "lv_balance" in tables:
+        for row in db.session.execute(text(
+            "SELECT employee_id, type_id, year, total_hours, used_hours, frozen_hours "
+            "FROM lv_balance"
+        )).all():
+            employee_id, type_id, year, total, used, frozen = row
+            db.session.execute(text(
+                "INSERT INTO lv_grant (employee_id, type_id, source, source_year, "
+                "granted_hours, opening_hours, valid_from, valid_to, status, remark) "
+                "VALUES (:e, :t, 'imported', :y, :total, :occupied, :f, :to, 'active', :r)"
+            ), {"e": employee_id, "t": type_id, "y": year, "total": total,
+                "occupied": D(used) + D(frozen), "f": date(year, 1, 1),
+                "to": date(year, 12, 31), "r": "lv_balance 存量导入"})
+        db.session.execute(text("DROP TABLE lv_balance"))
+        db.session.commit()
+        click.echo("[OK] lv_balance 已转为 lv_grant 批次，旧表已删除")
+
+    # lv_request 旧列展开为 lv_request_day，再删列
+    balance_cols = columns("lv_request")
+    if "start_time" in balance_cols:
+        rows = db.session.execute(text(
+            "SELECT id, employee_id, type_id, start_time, end_time, duration_hours, "
+            "reason, attachment_ids, approved_at FROM lv_request"
+        )).all()
+        for rid, emp, type_id, start, end, duration, reason, attachments, approved_at in rows:
+            existing = db.session.scalar(text(
+                "SELECT COUNT(*) FROM lv_request_day WHERE request_id=:r"
+            ), {"r": rid})
+            if existing:
+                continue
+            total_minutes = max(1, int((end - start).total_seconds() // 60))
+            cursor = start
+            while cursor < end:
+                day = cursor.date()
+                day_end = min(end, datetime.combine(day + timedelta(days=1), time.min))
+                minutes = max(0, int((day_end - cursor).total_seconds() // 60))
+                if minutes > 0:
+                    hours = D(minutes) / D(60) * D(duration) / (D(total_minutes) / D(60))
+                    db.session.execute(text(
+                        "INSERT INTO lv_request_day (request_id, employee_id, type_id, "
+                        "leave_date, hours, period, reason, attachment_ids, status, approved_at) "
+                        "VALUES (:r, :e, :t, :d, :h, 'custom', :reason, :att, 'active', :app)"
+                    ), {"r": rid, "e": emp, "t": type_id, "d": day, "h": money(hours),
+                        "reason": reason, "att": attachments, "app": approved_at})
+                cursor = day_end
+        for column in ("start_time", "end_time", "duration_hours", "type_id",
+                       "reason", "attachment_ids"):
+            db.session.execute(text(f"ALTER TABLE lv_request DROP COLUMN `{column}`"))
+        db.session.commit()
+        click.echo("[OK] lv_request 已展开为按天明细，旧业务列已删除")
 
     # 回填排班完整时间点与加班认定值
     db.session.execute(text("""
@@ -268,7 +318,7 @@ def migrate_v2_cmd():
     db.session.commit()
     seed_calendar_cmd.callback(year=date.today().year)
     click.echo(
-        f"[OK] v2 迁移完成：新增列 {changed} 个，时段明细回填 {backfilled} 条，当前为 28 表模型"
+        f"[OK] v2 迁移完成：新增列 {changed} 个，时段明细回填 {backfilled} 条"
     )
 
 

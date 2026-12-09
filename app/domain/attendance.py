@@ -4,9 +4,9 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
-from app.common.utils import D, daterange, money, now, overlap_minutes
+from app.common.utils import D, daterange, money, now
 from app.extensions import db
-from app.models.leave import LeaveRequest
+from app.models.leave import LeaveRequest, LeaveRequestDay
 from app.models.org import Employee
 from app.models.overtime import OvertimeRequest
 from app.models.punch import Daily, Punch
@@ -86,19 +86,19 @@ def calculate_daily(employee_id, day):
         )
     late, early = penalties(first, last, expected_start, expected_end, shift, group)
 
-    leave_rows = db.session.scalars(
-        select(LeaveRequest).where(
-            LeaveRequest.employee_id == employee_id,
-            LeaveRequest.status == "approved",
-            LeaveRequest.start_time < expected_end,
-            LeaveRequest.end_time > expected_start,
-        )
-    ).all()
-    leave_minutes = sum(
-        overlap_minutes(row.start_time, row.end_time, expected_start, expected_end)
-        for row in leave_rows
-    )
-    leave_hours = money(D(leave_minutes) / D(60))
+    leave_hours = money(sum(
+        (D(row.hours) for row in db.session.scalars(
+            select(LeaveRequestDay)
+            .join(LeaveRequest, LeaveRequest.id == LeaveRequestDay.request_id)
+            .where(
+                LeaveRequestDay.employee_id == employee_id,
+                LeaveRequestDay.leave_date == day,
+                LeaveRequestDay.status == "active",
+                LeaveRequest.status == "approved",
+            )
+        ).all()),
+        D(0),
+    ))
 
     ot_rows = db.session.scalars(
         select(OvertimeRequest).where(

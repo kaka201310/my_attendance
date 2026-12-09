@@ -1,4 +1,10 @@
-"""请假模块模型：假别、余额、请假单。"""
+"""请假模块模型：假别、额度授予批次、请假审批容器、按天明细。
+
+额度真相来自 lv_grant（授予）与 lv_request_day（使用）两张事实表，
+余额由 balance.py 按 leave_date 重放推导，不存储可变汇总列。
+"""
+
+from sqlalchemy import select
 
 from app.extensions import db
 
@@ -26,56 +32,92 @@ class LeaveType(Base):
         }
 
 
-class LeaveBalance(Base):
-    __tablename__ = "lv_balance"
+class Grant(Timed):
+    """一笔额度授予；granted_hours 与有效期写入后不修改。"""
+
+    __tablename__ = "lv_grant"
 
     employee_id = db.Column(db.BigInteger, nullable=False)
     type_id = db.Column(db.BigInteger, nullable=False)
-    year = db.Column(db.SmallInteger, nullable=False)
-    total_hours = db.Column(db.Numeric(8, 2), nullable=False, default=0)
-    used_hours = db.Column(db.Numeric(8, 2), nullable=False, default=0)
-    frozen_hours = db.Column(db.Numeric(8, 2), nullable=False, default=0)
-    updated_at = db.Column(
-        db.DateTime, server_default=db.func.now(), onupdate=db.func.now()
-    )
-
-    @property
-    def remaining(self):
-        from app.common.utils import D
-
-        return D(self.total_hours) - D(self.used_hours) - D(self.frozen_hours)
+    source = db.Column(db.String(16), nullable=False, default="annual")
+    source_year = db.Column(db.SmallInteger, nullable=False)
+    granted_hours = db.Column(db.Numeric(8, 2), nullable=False)
+    opening_hours = db.Column(db.Numeric(8, 2), nullable=False, default=0)
+    valid_from = db.Column(db.Date, nullable=False)
+    valid_to = db.Column(db.Date, nullable=False)
+    status = db.Column(db.String(16), nullable=False, default="active")
+    remark = db.Column(db.String(200))
 
     def to_dict(self, fields=None):
         return {
-            "id": self.id, "employee_id": self.employee_id,
-            "type_id": self.type_id, "year": self.year,
-            "total_hours": float(self.total_hours),
-            "used_hours": float(self.used_hours),
-            "frozen_hours": float(self.frozen_hours),
-            "remaining_hours": float(self.remaining),
+            "id": self.id, "employee_id": self.employee_id, "type_id": self.type_id,
+            "source": self.source, "source_year": self.source_year,
+            "granted_hours": float(self.granted_hours),
+            "opening_hours": float(self.opening_hours),
+            "valid_from": self.valid_from.isoformat(),
+            "valid_to": self.valid_to.isoformat(),
+            "status": self.status, "remark": self.remark,
         }
 
 
 class LeaveRequest(Timed):
+    """审批容器：只保留员工与审批状态，业务字段全在 lv_request_day。"""
+
     __tablename__ = "lv_request"
 
     employee_id = db.Column(db.BigInteger, nullable=False)
-    type_id = db.Column(db.BigInteger, nullable=False)
-    start_time = db.Column(db.DateTime, nullable=False)
-    end_time = db.Column(db.DateTime, nullable=False)
-    duration_hours = db.Column(db.Numeric(6, 2), nullable=False)
-    reason = db.Column(db.String(500))
-    attachment_ids = db.Column(db.String(512))
     status = db.Column(db.String(16), nullable=False, default="pending")
     approver_id = db.Column(db.BigInteger)
     approved_at = db.Column(db.DateTime)
     approve_comment = db.Column(db.String(500))
 
     def to_dict(self, fields=None):
+        days = db.session.scalars(
+            select(LeaveRequestDay)
+            .where(LeaveRequestDay.request_id == self.id)
+            .order_by(LeaveRequestDay.leave_date, LeaveRequestDay.id)
+        ).all()
+        active = [d for d in days if d.status == "active"]
         return {
-            "id": self.id, "employee_id": self.employee_id, "type_id": self.type_id,
-            "start_time": self.start_time.isoformat(sep=" "),
-            "end_time": self.end_time.isoformat(sep=" "),
-            "duration_hours": float(self.duration_hours),
-            "status": self.status, "reason": self.reason,
+            "id": self.id, "employee_id": self.employee_id,
+            "status": self.status, "approver_id": self.approver_id,
+            "approved_at": self.approved_at.isoformat(sep=" ") if self.approved_at else None,
+            "approve_comment": self.approve_comment,
+            "type_ids": sorted({d.type_id for d in active}),
+            "start_date": min((d.leave_date for d in active), default=None),
+            "end_date": max((d.leave_date for d in active), default=None),
+            "duration_hours": float(sum((d.hours for d in active), 0)),
+            "days": [d.to_dict() for d in days],
+        }
+
+
+class LeaveRequestDay(Timed):
+    """按天假单实体：承载全部业务字段，支持单天删除。"""
+
+    __tablename__ = "lv_request_day"
+
+    request_id = db.Column(db.BigInteger, nullable=False)
+    employee_id = db.Column(db.BigInteger, nullable=False)
+    type_id = db.Column(db.BigInteger, nullable=False)
+    leave_date = db.Column(db.Date, nullable=False)
+    hours = db.Column(db.Numeric(6, 2), nullable=False)
+    period = db.Column(db.String(16), nullable=False, default="full")
+    reason = db.Column(db.String(500))
+    attachment_ids = db.Column(db.String(512))
+    status = db.Column(db.String(16), nullable=False, default="active")
+    approved_at = db.Column(db.DateTime)
+    deleted_at = db.Column(db.DateTime)
+    deleted_by = db.Column(db.BigInteger)
+    delete_reason = db.Column(db.String(200))
+
+    def to_dict(self, fields=None):
+        return {
+            "id": self.id, "request_id": self.request_id,
+            "employee_id": self.employee_id, "type_id": self.type_id,
+            "leave_date": self.leave_date.isoformat(),
+            "hours": float(self.hours), "period": self.period,
+            "reason": self.reason, "status": self.status,
+            "approved_at": self.approved_at.isoformat(sep=" ") if self.approved_at else None,
+            "deleted_at": self.deleted_at.isoformat(sep=" ") if self.deleted_at else None,
+            "deleted_by": self.deleted_by, "delete_reason": self.delete_reason,
         }

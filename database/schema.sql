@@ -368,28 +368,28 @@ CREATE TABLE IF NOT EXISTS lv_type (
   UNIQUE KEY uk_code (code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='假期类型';
 
-CREATE TABLE IF NOT EXISTS lv_balance (
+CREATE TABLE IF NOT EXISTS lv_grant (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   employee_id BIGINT UNSIGNED NOT NULL,
   type_id BIGINT UNSIGNED NOT NULL,
-  year SMALLINT UNSIGNED NOT NULL,
-  total_hours DECIMAL(8,2) NOT NULL DEFAULT 0.00,
-  used_hours DECIMAL(8,2) NOT NULL DEFAULT 0.00,
-  frozen_hours DECIMAL(8,2) NOT NULL DEFAULT 0.00,
+  source VARCHAR(16) NOT NULL DEFAULT 'annual' COMMENT 'annual新授/carryover顺延/compoff加班折算/imported存量导入',
+  source_year SMALLINT UNSIGNED NOT NULL COMMENT '来源年度',
+  granted_hours DECIMAL(8,2) NOT NULL COMMENT '本批授予时长，写入后不修改',
+  opening_hours DECIMAL(8,2) NOT NULL DEFAULT 0.00 COMMENT '期初已占用（存量迁移用），参与重放但不对应假单',
+  valid_from DATE NOT NULL COMMENT '有效期起',
+  valid_to DATE NOT NULL COMMENT '有效期止（含）',
+  status VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT 'active/expired，过期由查询过滤不物理删除',
+  remark VARCHAR(200) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uk_emp_type_year (employee_id, type_id, year)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='假期余额';
+  KEY idx_emp_type_valid (employee_id, type_id, valid_to),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='假期额度授予批次';
 
 CREATE TABLE IF NOT EXISTS lv_request (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   employee_id BIGINT UNSIGNED NOT NULL,
-  type_id BIGINT UNSIGNED NOT NULL,
-  start_time DATETIME NOT NULL,
-  end_time DATETIME NOT NULL,
-  duration_hours DECIMAL(6,2) NOT NULL,
-  reason VARCHAR(500) DEFAULT NULL,
-  attachment_ids VARCHAR(512) DEFAULT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT 'draft/pending/approved/rejected/cancelled',
   approver_id BIGINT UNSIGNED DEFAULT NULL,
   approved_at DATETIME DEFAULT NULL,
@@ -397,9 +397,32 @@ CREATE TABLE IF NOT EXISTS lv_request (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_emp_time (employee_id, start_time),
+  KEY idx_emp (employee_id),
   KEY idx_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请假申请';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请假审批容器（混提：一个单据含多个假别的 lv_request_day）';
+
+CREATE TABLE IF NOT EXISTS lv_request_day (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  request_id BIGINT UNSIGNED NOT NULL,
+  employee_id BIGINT UNSIGNED NOT NULL,
+  type_id BIGINT UNSIGNED NOT NULL,
+  leave_date DATE NOT NULL COMMENT '请假日期，重放主排序键',
+  hours DECIMAL(6,2) NOT NULL COMMENT '当天时长',
+  period VARCHAR(16) NOT NULL DEFAULT 'full' COMMENT 'full/morning/afternoon/custom',
+  reason VARCHAR(500) DEFAULT NULL,
+  attachment_ids VARCHAR(512) DEFAULT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT 'active/deleted，单天删除只改此状态',
+  approved_at DATETIME DEFAULT NULL COMMENT '审批通过时打标，删除后保留用于审计',
+  deleted_at DATETIME DEFAULT NULL,
+  deleted_by BIGINT UNSIGNED DEFAULT NULL,
+  delete_reason VARCHAR(200) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_request_date_type (request_id, leave_date, type_id),
+  KEY idx_replay (employee_id, type_id, leave_date, status, request_id, id),
+  KEY idx_request (request_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请假按天明细（业务实体，额度重放的唯一来源）';
 
 -- ============================================================
 -- 6. 加班模块

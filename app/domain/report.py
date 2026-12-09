@@ -8,7 +8,8 @@ from sqlalchemy import select
 from app.common.utils import D, money, now
 from app.extensions import db
 from app.models.org import Employee
-from app.models.leave import LeaveBalance, LeaveType
+from app.models.leave import LeaveType
+from app.modules.leave.balance import summary
 from app.models.punch import Daily, Monthly
 from app.models.schedule import Schedule
 
@@ -51,13 +52,7 @@ def recalc_month(employee_id=None, year=None, month=None):
         comp_type_id = db.session.scalar(
             select(LeaveType.id).where(LeaveType.code == "compoff")
         )
-        compoff = db.session.scalar(
-            select(LeaveBalance).where(
-                LeaveBalance.employee_id == emp_id,
-                LeaveBalance.type_id == comp_type_id,
-                LeaveBalance.year == year,
-            )
-        ) if comp_type_id else None
+        compoff = summary(emp_id, comp_type_id, date(year, 12, 31)) if comp_type_id else None
         record = db.session.scalar(
             select(Monthly).where(
                 Monthly.employee_id == emp_id, Monthly.stat_month == first.strftime("%Y-%m")
@@ -76,7 +71,7 @@ def recalc_month(employee_id=None, year=None, month=None):
         )))
         record.leave_hours = money(sum((D(d.leave_hours) for d in dailies), D(0)))
         record.overtime_hours = money(sum((D(d.overtime_hours) for d in dailies), D(0)))
-        record.compoff_hours = money(D(compoff.total_hours) if compoff else D(0))
+        record.compoff_hours = money(D(compoff["total_hours"]) if compoff else D(0))
         record.recalc_at = now()
         count += 1
 

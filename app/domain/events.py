@@ -7,6 +7,8 @@
   用于加班审批向请假与额度域入账调休等跨域协作。
 """
 
+from datetime import date
+
 from flask import current_app
 from sqlalchemy import select
 
@@ -107,7 +109,11 @@ def _handle_overtime_compoff(event):
     from app.modules.leave.balance import credit_compoff
 
     payload = event.payload or {}
-    credit_compoff(event.employee_id, payload["hours"], payload.get("year"))
+    work_date = payload.get("work_date")
+    credit_compoff(
+        event.employee_id, payload["hours"], payload.get("year"),
+        date.fromisoformat(work_date) if work_date else None,
+    )
 
 
 _EVENT_HANDLERS = {"overtime_compoff": _handle_overtime_compoff}
