@@ -15,7 +15,6 @@ class Approval(Base):
     action = db.Column(db.String(16), nullable=False)
     comment = db.Column(db.String(500))
     acted_at = db.Column(db.DateTime, server_default=db.func.now())
-    created_at = db.Column(db.DateTime, server_default=db.func.now())
 
     def to_dict(self, fields=None):
         return {

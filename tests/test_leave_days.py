@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app import create_app
 from app.extensions import db
-from app.models.leave import Grant, LeaveRequest, LeaveRequestDay
+from app.models.leave import LeaveGrant, LeaveRequest, LeaveRequestDay
 from app.modules.leave import balance
 from app.modules.leave.service import create, decide, delete_day
 
@@ -18,11 +18,11 @@ class Admin:
 
 def _seed_grants(employee_id, type_id):
     db.session.add_all([
-        Grant(employee_id=employee_id, type_id=type_id, source="carryover",
-              source_year=2026, granted_hours=8, opening_hours=0,
+        LeaveGrant(employee_id=employee_id, type_id=type_id, source="carryover",
+              source_year=2026, granted_hours=8,
               valid_from=date(2026, 12, 1), valid_to=date(2026, 12, 20), status="active"),
-        Grant(employee_id=employee_id, type_id=type_id, source="annual",
-              source_year=2026, granted_hours=20, opening_hours=0,
+        LeaveGrant(employee_id=employee_id, type_id=type_id, source="annual",
+              source_year=2026, granted_hours=20,
               valid_from=date(2026, 12, 1), valid_to=date(2026, 12, 31), status="active"),
     ])
     db.session.commit()
@@ -62,7 +62,7 @@ def test_replay_fefo_and_single_day_delete():
         assert deleted.deleted_by == Admin.id
         assert deleted.approved_at is not None
 
-        db.session.execute(Grant.__table__.delete().where(Grant.employee_id == emp))
+        db.session.execute(LeaveGrant.__table__.delete().where(LeaveGrant.employee_id == emp))
         db.session.execute(LeaveRequestDay.__table__.delete().where(LeaveRequestDay.employee_id == emp))
         db.session.execute(LeaveRequest.__table__.delete().where(LeaveRequest.employee_id == emp))
         db.session.commit()
@@ -84,7 +84,7 @@ def test_delete_last_day_cancels_request():
         assert request.status == "cancelled"
         assert balance.available(emp, comp, day) == baseline
 
-        db.session.execute(Grant.__table__.delete().where(Grant.employee_id == emp))
+        db.session.execute(LeaveGrant.__table__.delete().where(LeaveGrant.employee_id == emp))
         db.session.execute(LeaveRequestDay.__table__.delete().where(LeaveRequestDay.employee_id == emp))
         db.session.execute(LeaveRequest.__table__.delete().where(LeaveRequest.employee_id == emp))
         db.session.commit()

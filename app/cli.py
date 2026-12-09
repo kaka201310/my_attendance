@@ -1,5 +1,6 @@
 """运维命令：建表、建管理员、演示数据、重算、启动服务。"""
 
+import os
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from secrets import token_urlsafe
@@ -9,7 +10,7 @@ from flask import current_app
 from flask.cli import with_appcontext
 from sqlalchemy import select, text
 
-from app.common.utils import D, money, parse_date
+from app.common.utils import parse_date
 from app.extensions import db
 
 
@@ -18,7 +19,6 @@ def register_cli(app):
     app.cli.add_command(create_admin_cmd)
     app.cli.add_command(seed_demo_cmd)
     app.cli.add_command(create_demo_users_cmd)
-    app.cli.add_command(migrate_v2_cmd)
     app.cli.add_command(seed_calendar_cmd)
     app.cli.add_command(recalc_cmd)
     app.cli.add_command(serve_cmd)
@@ -42,13 +42,19 @@ def init_db_cmd():
 
 @click.command("create-admin")
 @click.argument("username")
-@click.argument("password")
+@click.argument("password", required=False)
 @click.option("--name", default="系统管理员", show_default=True)
 @with_appcontext
 def create_admin_cmd(username, password, name):
-    """创建管理员账号：flask create-admin <用户名> <口令>"""
+    """创建管理员账号：口令省略时从 .env 的 ADMIN_PASSWORD 读取。"""
     from app.models.auth import Role, User
 
+    password_source = "显式参数"
+    if not password:
+        password = (os.getenv("ADMIN_PASSWORD") or "").strip()
+        password_source = ".env / ADMIN_PASSWORD"
+    if not password:
+        raise click.ClickException("请在 .env 配置 ADMIN_PASSWORD，或显式传入口令参数")
     if db.session.scalar(select(User).where(User.username == username)):
         click.echo("[跳过] 用户已存在")
         return
@@ -61,7 +67,7 @@ def create_admin_cmd(username, password, name):
     user.roles.extend(roles)
     db.session.add(user)
     db.session.commit()
-    click.echo(f"[OK] 管理员 {username} 已创建")
+    click.echo(f"[OK] 管理员 {username} 已创建（口令来源：{password_source}）")
 
 
 @click.command("seed-demo")
@@ -144,182 +150,43 @@ def create_demo_users_cmd():
         db.session.flush()
 
     accounts = (
-        ("zhangsan", "张三", "employee", base),
-        ("manager", "李四", "manager", leader),
+        ("zhangsan", "张三", "employee", base, "DEMO_ZHANGSAN_PASSWORD"),
+        ("manager", "李四", "manager", leader, "DEMO_MANAGER_PASSWORD"),
     )
     created_accounts = []
-    for username, name, role_code, employee in accounts:
+    synced_accounts = []
+    for username, name, role_code, employee, env_key in accounts:
+        env_password = (os.getenv(env_key) or "").strip()
         user = db.session.scalar(select(User).where(User.username == username))
         if user is None:
-            password = token_urlsafe(18)
+            password = env_password or token_urlsafe(18)
             role = db.session.scalar(select(Role).where(Role.code == role_code))
             user = User(username=username, real_name=name)
             user.set_password(password)
             user.roles.append(role)
             db.session.add(user)
             db.session.flush()
-            created_accounts.append((username, password))
+            created_accounts.append((username, password, env_key if env_password else "随机生成"))
+        elif env_password and not user.check_password(env_password):
+            # .env 是演示账号口令的唯一来源：改了 .env 再执行一次即可同步
+            user.set_password(env_password)
+            synced_accounts.append((username, env_key))
         employee.user_id = user.id
     db.session.commit()
     click.echo("[OK] 演示账号 zhangsan / manager 已创建并绑定员工档案")
+    if synced_accounts:
+        click.echo("已按 .env 重置以下演示账号口令：")
+        for username, env_key in synced_accounts:
+            click.echo(f"{username}: {env_key}")
     if created_accounts:
-        click.echo("请立即保存新生成的演示账号口令（之后不会再次显示）：")
-        for username, password in created_accounts:
-            click.echo(f"{username}: {password}")
-
-
-@click.command("migrate-v2")
-@with_appcontext
-def migrate_v2_cmd():
-    """把旧模型幂等升级为当前模型（日历/模板 + 规则下沉 + 时段明细 + 事件 + 批次额度/按天假单）。"""
-    from app.models.schedule import Schedule, ScheduleSegment
-    from app.modules.schedule.service import sync_schedule_segments
-
-    path = Path(current_app.root_path).parent / "database" / "schema.sql"
-    with db.engine.connect() as conn:
-        for statement in path.read_text(encoding="utf-8").split(";"):
-            statement = statement.strip()
-            if statement:
-                conn.execute(text(statement))
-        conn.commit()
-
-    def columns(table):
-        return {row[0] for row in db.session.execute(text(f"SHOW COLUMNS FROM `{table}`"))}
-
-    additions = {
-        "att_group": {
-            "flexible_minutes": "INT NOT NULL DEFAULT 5",
-            "late_tolerance_minutes": "INT NOT NULL DEFAULT 0",
-            "early_tolerance_minutes": "INT NOT NULL DEFAULT 0",
-            "absent_threshold_minutes": "INT NOT NULL DEFAULT 240",
-            "min_overtime_minutes": "INT NOT NULL DEFAULT 30",
-            "max_overtime_hours_day": "DECIMAL(4,2) NOT NULL DEFAULT 4.00",
-            "max_overtime_hours_month": "DECIMAL(5,2) NOT NULL DEFAULT 36.00",
-        },
-        "att_schedule": {
-            "shift_start": "DATETIME DEFAULT NULL",
-            "shift_end": "DATETIME DEFAULT NULL",
-        },
-        "ot_request": {
-            "actual_hours": "DECIMAL(6,2) DEFAULT NULL",
-            "comp_hours": "DECIMAL(6,2) DEFAULT NULL",
-            "work_content": "VARCHAR(500) DEFAULT NULL",
-            "attachment_ids": "TEXT DEFAULT NULL",
-        },
-    }
-    changed = 0
-    for table, fields in additions.items():
-        existing = columns(table)
-        for name, definition in fields.items():
-            if name not in existing:
-                db.session.execute(text(f"ALTER TABLE `{table}` ADD COLUMN `{name}` {definition}"))
-                changed += 1
-    db.session.commit()
-
-    # 排班时段明细：历史排班按现有班次幂等物化 work/break 段
-    backfilled = 0
-    for schedule in db.session.scalars(
-        select(Schedule).where(Schedule.shift_id.is_not(None))
-    ).all():
-        exists = db.session.scalar(
-            select(ScheduleSegment.id).where(ScheduleSegment.schedule_id == schedule.id)
-        )
-        if not exists:
-            sync_schedule_segments(schedule)
-            backfilled += 1
-    db.session.commit()
-
-    # 旧版 ot_compoff 并入调休授予批次
-    tables = {row[0] for row in db.session.execute(text("SHOW TABLES"))}
-    if "ot_compoff" in tables:
-        type_id = db.session.scalar(text("SELECT id FROM lv_type WHERE code='compoff'"))
-        for employee_id, year, total, used in db.session.execute(text(
-            "SELECT employee_id, year, total_hours, used_hours FROM ot_compoff"
-        )).all():
-            db.session.execute(text(
-                "INSERT INTO lv_grant (employee_id, type_id, source, source_year, "
-                "granted_hours, opening_hours, valid_from, valid_to, status, remark) "
-                "VALUES (:e, :t, 'imported', :y, :total, :used, :f, :to, 'active', :r)"
-            ), {"e": employee_id, "t": type_id, "y": year, "total": total,
-                "used": used, "f": date(year, 1, 1), "to": date(year, 12, 31),
-                "r": "ot_compoff 存量导入"})
-        db.session.execute(text("DROP TABLE ot_compoff"))
-        db.session.commit()
-        click.echo("[OK] ot_compoff 已并入 lv_grant 授予批次")
-
-    # lv_balance 存量余额 -> lv_grant 批次（期初已用记入 opening_hours）
-    if "lv_balance" in tables:
-        for row in db.session.execute(text(
-            "SELECT employee_id, type_id, year, total_hours, used_hours, frozen_hours "
-            "FROM lv_balance"
-        )).all():
-            employee_id, type_id, year, total, used, frozen = row
-            db.session.execute(text(
-                "INSERT INTO lv_grant (employee_id, type_id, source, source_year, "
-                "granted_hours, opening_hours, valid_from, valid_to, status, remark) "
-                "VALUES (:e, :t, 'imported', :y, :total, :occupied, :f, :to, 'active', :r)"
-            ), {"e": employee_id, "t": type_id, "y": year, "total": total,
-                "occupied": D(used) + D(frozen), "f": date(year, 1, 1),
-                "to": date(year, 12, 31), "r": "lv_balance 存量导入"})
-        db.session.execute(text("DROP TABLE lv_balance"))
-        db.session.commit()
-        click.echo("[OK] lv_balance 已转为 lv_grant 批次，旧表已删除")
-
-    # lv_request 旧列展开为 lv_request_day，再删列
-    balance_cols = columns("lv_request")
-    if "start_time" in balance_cols:
-        rows = db.session.execute(text(
-            "SELECT id, employee_id, type_id, start_time, end_time, duration_hours, "
-            "reason, attachment_ids, approved_at FROM lv_request"
-        )).all()
-        for rid, emp, type_id, start, end, duration, reason, attachments, approved_at in rows:
-            existing = db.session.scalar(text(
-                "SELECT COUNT(*) FROM lv_request_day WHERE request_id=:r"
-            ), {"r": rid})
-            if existing:
-                continue
-            total_minutes = max(1, int((end - start).total_seconds() // 60))
-            cursor = start
-            while cursor < end:
-                day = cursor.date()
-                day_end = min(end, datetime.combine(day + timedelta(days=1), time.min))
-                minutes = max(0, int((day_end - cursor).total_seconds() // 60))
-                if minutes > 0:
-                    hours = D(minutes) / D(60) * D(duration) / (D(total_minutes) / D(60))
-                    db.session.execute(text(
-                        "INSERT INTO lv_request_day (request_id, employee_id, type_id, "
-                        "leave_date, hours, period, reason, attachment_ids, status, approved_at) "
-                        "VALUES (:r, :e, :t, :d, :h, 'custom', :reason, :att, 'active', :app)"
-                    ), {"r": rid, "e": emp, "t": type_id, "d": day, "h": money(hours),
-                        "reason": reason, "att": attachments, "app": approved_at})
-                cursor = day_end
-        for column in ("start_time", "end_time", "duration_hours", "type_id",
-                       "reason", "attachment_ids"):
-            db.session.execute(text(f"ALTER TABLE lv_request DROP COLUMN `{column}`"))
-        db.session.commit()
-        click.echo("[OK] lv_request 已展开为按天明细，旧业务列已删除")
-
-    # 回填排班完整时间点与加班认定值
-    db.session.execute(text("""
-        UPDATE att_schedule s JOIN att_shift sh ON sh.id = s.shift_id
-        SET s.shift_start = TIMESTAMP(s.schedule_date, sh.start_time),
-            s.shift_end = TIMESTAMP(
-                IF(sh.cross_day = 1, DATE_ADD(s.schedule_date, INTERVAL 1 DAY), s.schedule_date),
-                sh.end_time)
-        WHERE s.shift_start IS NULL
-    """))
-    db.session.execute(text("""
-        UPDATE ot_request
-        SET actual_hours = COALESCE(actual_hours, hours),
-            comp_hours = COALESCE(comp_hours, hours * CASE ot_type
-                WHEN 'weekend' THEN 1.5 WHEN 'holiday' THEN 2 ELSE 1 END)
-        WHERE actual_hours IS NULL
-    """))
-    db.session.commit()
-    seed_calendar_cmd.callback(year=date.today().year)
-    click.echo(
-        f"[OK] v2 迁移完成：新增列 {changed} 个，时段明细回填 {backfilled} 条"
-    )
+        from_env = [f"{u} ({src})" for u, _p, src in created_accounts if src != "随机生成"]
+        if from_env:
+            click.echo(f"已从 .env 读取口令：{', '.join(from_env)}")
+        random_accounts = [(u, p) for u, p, src in created_accounts if src == "随机生成"]
+        if random_accounts:
+            click.echo("未在 .env 配置，随机生成口令（请立即保存，之后不会再次显示）：")
+            for username, password in random_accounts:
+                click.echo(f"{username}: {password}")
 
 
 @click.command("seed-calendar")

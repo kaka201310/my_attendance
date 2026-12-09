@@ -46,9 +46,8 @@ def test_full_flow():
     assert daily["data"]["total"] >= 1
 
     leave = client.post("/api/leave-requests", json={
-        "employee_id": employee_id, "type_id": 2,
-        "start_time": f"{DAY} 14:00:00", "end_time": f"{DAY} 16:00:00",
-        "reason": "测试请假",
+        "employee_id": employee_id,
+        "days": [{"type_id": 2, "leave_date": DAY, "hours": 2, "reason": "测试请假"}],
     }).get_json()
     assert leave["code"] == 0, leave
     leave_id = leave["data"]["id"]

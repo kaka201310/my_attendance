@@ -372,10 +372,9 @@ CREATE TABLE IF NOT EXISTS lv_grant (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   employee_id BIGINT UNSIGNED NOT NULL,
   type_id BIGINT UNSIGNED NOT NULL,
-  source VARCHAR(16) NOT NULL DEFAULT 'annual' COMMENT 'annual新授/carryover顺延/compoff加班折算/imported存量导入',
+  source VARCHAR(16) NOT NULL DEFAULT 'annual' COMMENT 'annual新授/carryover顺延/compoff加班折算',
   source_year SMALLINT UNSIGNED NOT NULL COMMENT '来源年度',
   granted_hours DECIMAL(8,2) NOT NULL COMMENT '本批授予时长，写入后不修改',
-  opening_hours DECIMAL(8,2) NOT NULL DEFAULT 0.00 COMMENT '期初已占用（存量迁移用），参与重放但不对应假单',
   valid_from DATE NOT NULL COMMENT '有效期起',
   valid_to DATE NOT NULL COMMENT '有效期止（含）',
   status VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT 'active/expired，过期由查询过滤不物理删除',
@@ -399,11 +398,11 @@ CREATE TABLE IF NOT EXISTS lv_request (
   PRIMARY KEY (id),
   KEY idx_emp (employee_id),
   KEY idx_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请假审批容器（混提：一个单据含多个假别的 lv_request_day）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请假审批容器（混提：一个申请含多个假别的 lv_request_day）';
 
 CREATE TABLE IF NOT EXISTS lv_request_day (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  request_id BIGINT UNSIGNED NOT NULL,
+  request_id BIGINT UNSIGNED NOT NULL COMMENT '所属请假申请',
   employee_id BIGINT UNSIGNED NOT NULL,
   type_id BIGINT UNSIGNED NOT NULL,
   leave_date DATE NOT NULL COMMENT '请假日期，重放主排序键',
@@ -422,7 +421,7 @@ CREATE TABLE IF NOT EXISTS lv_request_day (
   UNIQUE KEY uk_request_date_type (request_id, leave_date, type_id),
   KEY idx_replay (employee_id, type_id, leave_date, status, request_id, id),
   KEY idx_request (request_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请假按天明细（业务实体，额度重放的唯一来源）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请假按天假单（业务实体，额度重放的唯一来源）';
 
 -- ============================================================
 -- 6. 加班模块
@@ -430,7 +429,22 @@ CREATE TABLE IF NOT EXISTS lv_request_day (
 CREATE TABLE IF NOT EXISTS ot_request (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   employee_id BIGINT UNSIGNED NOT NULL,
-  work_date DATE NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT 'draft/pending/approved/rejected/cancelled',
+  approver_id BIGINT UNSIGNED DEFAULT NULL,
+  approved_at DATETIME DEFAULT NULL,
+  approve_comment VARCHAR(500) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_emp (employee_id),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='加班审批容器（混提：一个提交含多天的 ot_request_day）';
+
+CREATE TABLE IF NOT EXISTS ot_request_day (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  request_id BIGINT UNSIGNED NOT NULL COMMENT '所属加班申请',
+  employee_id BIGINT UNSIGNED NOT NULL,
+  work_date DATE NOT NULL COMMENT '加班日期，日历判定与重算键',
   start_time DATETIME NOT NULL,
   end_time DATETIME NOT NULL,
   hours DECIMAL(6,2) NOT NULL COMMENT '申请时长',
@@ -441,18 +455,20 @@ CREATE TABLE IF NOT EXISTS ot_request (
   work_content VARCHAR(500) DEFAULT NULL COMMENT '加班工作内容',
   attachment_ids TEXT DEFAULT NULL COMMENT '附件 ID 列表（JSON 数组）',
   reason VARCHAR(500) DEFAULT NULL,
-  status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT 'draft/pending/approved/rejected/cancelled',
-  approver_id BIGINT UNSIGNED DEFAULT NULL,
-  approved_at DATETIME DEFAULT NULL,
-  approve_comment VARCHAR(500) DEFAULT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT 'active/deleted，单天删除只改此状态',
+  approved_at DATETIME DEFAULT NULL COMMENT '审批通过时打标，删除后保留用于审计',
+  deleted_at DATETIME DEFAULT NULL,
+  deleted_by BIGINT UNSIGNED DEFAULT NULL,
+  delete_reason VARCHAR(200) DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_emp_date (employee_id, work_date),
+  KEY idx_request (request_id),
   KEY idx_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='加班申请';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='加班按天实体（业务实体，日报与调休折算的来源）';
 
--- 调休账本已统一并入 lv_balance（type_id = 4 / code = compoff），不再单设 ot_compoff。
+-- 调休入账走领域事件，由请假域写 lv_grant 授予批次。
 
 -- ============================================================
 -- 7. 通用支撑

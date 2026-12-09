@@ -3,9 +3,9 @@
 from .auth import Permission, Role, User
 from .base import Base, Timed
 from .domain_event import DomainEvent
-from .leave import Grant, LeaveRequest, LeaveRequestDay, LeaveType
+from .leave import LeaveGrant, LeaveRequest, LeaveRequestDay, LeaveType
 from .org import Department, Employee
-from .overtime import OvertimeRequest
+from .overtime import OvertimeRequest, OvertimeRequestDay
 from .punch import Daily, Monthly, Punch, PunchCorrect
 from .recalc import RecalcTask
 from .schedule import (
@@ -18,6 +18,6 @@ __all__ = [
     "Base", "Timed", "DomainEvent", "User", "Role", "Permission", "Department", "Employee",
     "Group", "Shift", "Schedule", "ScheduleSegment", "ShiftSwap", "WorkCalendar",
     "ScheduleTemplate", "ScheduleTemplateItem", "Punch", "PunchCorrect",
-    "Daily", "Monthly", "RecalcTask", "LeaveType", "Grant", "LeaveRequest", "LeaveRequestDay",
-    "OvertimeRequest", "Approval", "Notice", "AuditLog",
+    "Daily", "Monthly", "RecalcTask", "LeaveType", "LeaveGrant", "LeaveRequest", "LeaveRequestDay",
+    "OvertimeRequest", "OvertimeRequestDay", "Approval", "Notice", "AuditLog",
 ]

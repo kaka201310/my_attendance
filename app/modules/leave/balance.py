@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from app.common.errors import ConflictError
 from app.common.utils import D
 from app.extensions import db
-from app.models.leave import Grant, LeaveRequest, LeaveRequestDay, LeaveType
+from app.models.leave import LeaveGrant, LeaveRequest, LeaveRequestDay, LeaveType
 
 
 def comp_type_id():
@@ -32,11 +32,11 @@ def lock_employee(employee_id):
 
 def _grants(employee_id, type_id):
     return db.session.scalars(
-        select(Grant).where(
-            Grant.employee_id == employee_id,
-            Grant.type_id == type_id,
-            Grant.status == "active",
-        ).order_by(Grant.valid_to, Grant.id)
+        select(LeaveGrant).where(
+            LeaveGrant.employee_id == employee_id,
+            LeaveGrant.type_id == type_id,
+            LeaveGrant.status == "active",
+        ).order_by(LeaveGrant.valid_to, LeaveGrant.id)
     ).all()
 
 
@@ -70,8 +70,8 @@ def replay(employee_id, type_id, extra=None):
     单据占用，frozen 统计 pending 单据占用。
     """
     grants = _grants(employee_id, type_id)
-    remaining = {g.id: D(g.granted_hours) - D(g.opening_hours) for g in grants}
-    used = {g.id: D(g.opening_hours) for g in grants}
+    remaining = {g.id: D(g.granted_hours) for g in grants}
+    used = {g.id: D(0) for g in grants}
     frozen = {g.id: D(0) for g in grants}
 
     for leave_date, hours, status, _request_id, _day_id in _days(employee_id, type_id, extra):
@@ -142,8 +142,8 @@ def balances(employee_id, on_date=None):
     result = []
     for type_id, name in rows:
         if not db.session.scalar(
-            select(Grant.id).where(Grant.employee_id == employee_id,
-                                   Grant.type_id == type_id, Grant.status == "active")
+            select(LeaveGrant.id).where(LeaveGrant.employee_id == employee_id,
+                                   LeaveGrant.type_id == type_id, LeaveGrant.status == "active")
         ):
             continue
         result.append({"type_id": type_id, "type_name": name,
@@ -159,7 +159,7 @@ def credit_compoff(employee_id, hours, year=None, work_date=None):
     year = year or (work_date.year if work_date else date.today().year)
     start = work_date or date(year, 1, 1)
     end = date(year, 12, 31)
-    grant = Grant(
+    grant = LeaveGrant(
         employee_id=employee_id, type_id=type_id, source="compoff",
         source_year=year, granted_hours=D(hours),
         valid_from=start, valid_to=end, status="active",

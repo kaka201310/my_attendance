@@ -32,7 +32,7 @@ class LeaveType(Base):
         }
 
 
-class Grant(Timed):
+class LeaveGrant(Timed):
     """一笔额度授予；granted_hours 与有效期写入后不修改。"""
 
     __tablename__ = "lv_grant"
@@ -42,7 +42,6 @@ class Grant(Timed):
     source = db.Column(db.String(16), nullable=False, default="annual")
     source_year = db.Column(db.SmallInteger, nullable=False)
     granted_hours = db.Column(db.Numeric(8, 2), nullable=False)
-    opening_hours = db.Column(db.Numeric(8, 2), nullable=False, default=0)
     valid_from = db.Column(db.Date, nullable=False)
     valid_to = db.Column(db.Date, nullable=False)
     status = db.Column(db.String(16), nullable=False, default="active")
@@ -53,7 +52,6 @@ class Grant(Timed):
             "id": self.id, "employee_id": self.employee_id, "type_id": self.type_id,
             "source": self.source, "source_year": self.source_year,
             "granted_hours": float(self.granted_hours),
-            "opening_hours": float(self.opening_hours),
             "valid_from": self.valid_from.isoformat(),
             "valid_to": self.valid_to.isoformat(),
             "status": self.status, "remark": self.remark,

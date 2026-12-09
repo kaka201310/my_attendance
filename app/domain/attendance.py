@@ -8,7 +8,7 @@ from app.common.utils import D, daterange, money, now
 from app.extensions import db
 from app.models.leave import LeaveRequest, LeaveRequestDay
 from app.models.org import Employee
-from app.models.overtime import OvertimeRequest
+from app.models.overtime import OvertimeRequest, OvertimeRequestDay
 from app.models.punch import Daily, Punch
 from app.models.schedule import Group, Schedule, Shift
 
@@ -101,9 +101,12 @@ def calculate_daily(employee_id, day):
     ))
 
     ot_rows = db.session.scalars(
-        select(OvertimeRequest).where(
-            OvertimeRequest.employee_id == employee_id,
-            OvertimeRequest.work_date == day,
+        select(OvertimeRequestDay)
+        .join(OvertimeRequest, OvertimeRequest.id == OvertimeRequestDay.request_id)
+        .where(
+            OvertimeRequestDay.employee_id == employee_id,
+            OvertimeRequestDay.work_date == day,
+            OvertimeRequestDay.status == "active",
             OvertimeRequest.status == "approved",
         )
     ).all()

@@ -6,7 +6,7 @@ from flask import Flask, g, jsonify, redirect, request, url_for
 
 from app.common.errors import UnauthorizedError, register_errors
 from app.config import Config
-from app.extensions import db, login_manager, migrate
+from app.extensions import db, login_manager
 
 
 def create_app(config_class=Config):
@@ -16,7 +16,7 @@ def create_app(config_class=Config):
     app.json.ensure_ascii = False
     app.json.sort_keys = False
 
-    for extension in (db, migrate, login_manager):
+    for extension in (db, login_manager):
         extension.init_app(app)
 
     # 导入模型以完成注册表

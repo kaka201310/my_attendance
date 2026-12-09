@@ -30,8 +30,8 @@ def list_requests():
 @login_required
 def apply_overtime():
     data = request.get_json(silent=True) or {}
-    if not data.get("start_time") or not data.get("end_time"):
-        raise BadRequestError("start_time / end_time 必填")
+    if not data.get("days") and not (data.get("start_time") and data.get("end_time")):
+        raise BadRequestError("days 或 start_time / end_time 必填")
     return ok(service.create(_employee(), data))
 
 
@@ -49,6 +49,24 @@ def approve_overtime(request_id):
             "work_content": data.get("work_content"),
         },
     ))
+
+
+@bp.delete("/overtime-days/<int:day_id>")
+@login_required
+def delete_overtime_day(day_id):
+    """单天删除：审批前员工可删，审批后需数据范围为 all 的管理员。"""
+    from app.common.errors import ForbiddenError
+    from app.extensions import db
+    from app.models.overtime import OvertimeRequest, OvertimeRequestDay
+
+    day = db.session.get(OvertimeRequestDay, day_id)
+    if day is None:
+        raise ForbiddenError("加班明细不存在")
+    request_row = db.session.get(OvertimeRequest, day.request_id)
+    if request_row.status in ("approved", "rejected", "cancelled") and current_user.data_scope != "all":
+        raise ForbiddenError("已审批单据只有管理员可以删除明细")
+    data = request.get_json(silent=True) or {}
+    return ok(service.delete_day(day_id, current_user, data.get("reason")))
 
 
 @bp.get("/compoff")
