@@ -4,9 +4,12 @@
 领域层只改对象状态并落审批流水，事务提交由调用方 Service 负责。
 """
 
+from sqlalchemy import select
+
 from app.common.errors import BadRequestError, ConflictError
 from app.common.utils import now
 from app.extensions import db
+from app.models.auth import User
 from app.models.support import Approval
 
 
@@ -39,6 +42,21 @@ def decide(request, biz_type, action, approver_id, comment=None, on_approved=Non
     if action == "approve" and on_approved:
         on_approved()
     return request
+
+
+def history(biz_type, biz_id):
+    """审批流水：按节点排序，附带审批人姓名，供申请详情页展示进度。"""
+    rows = db.session.scalars(
+        select(Approval)
+        .where(Approval.biz_type == biz_type, Approval.biz_id == biz_id)
+        .order_by(Approval.node, Approval.id)
+    ).all()
+    names = {}
+    approver_ids = {row.approver_id for row in rows}
+    if approver_ids:
+        for user in db.session.scalars(select(User).where(User.id.in_(approver_ids))).all():
+            names[user.id] = user.real_name or user.username
+    return [{**row.to_dict(), "approver_name": names.get(row.approver_id)} for row in rows]
 
 
 def cancel(request, on_cancelled=None):

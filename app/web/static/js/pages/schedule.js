@@ -19,6 +19,16 @@
     return select && select.value ? { employee_id: select.value } : {};
   }
   function inMonth(iso, m) { return iso && iso.slice(0, 7) === m; }
+  function hhmm(value) { return value ? String(value).slice(11, 16) : ''; }
+  function periodText(day) {
+    const start = hhmm(day.start_time), end = hhmm(day.end_time);
+    return start && end ? (start + '-' + end) : '';
+  }
+  function eventChip(day, cssClass, name, hours) {
+    const period = periodText(day);
+    const label = name + ' ' + App.hours(hours) + 'h' + (period ? ' ' + period : '');
+    return '<span class="cal-chip ' + cssClass + '" title="' + App.escapeHtml(label) + '">' + App.escapeHtml(label) + '</span>';
+  }
 
   function renderCalendar(schedules, leaves, ots) {
     const parts = state.month.split('-').map(Number);
@@ -31,11 +41,18 @@
     });
     const leaveByDate = {}, otByDate = {};
     leaves.items.forEach(function (row) {
-      if (inMonth(row.start_time, state.month)) (leaveByDate[row.start_time.slice(0, 10)] = leaveByDate[row.start_time.slice(0, 10)] || []).push(row);
-      if (inMonth(row.end_time, state.month)) (leaveByDate[row.end_time.slice(0, 10)] = leaveByDate[row.end_time.slice(0, 10)] || []).push(row);
+      (row.days || []).forEach(function (day) {
+        if (day.status === 'deleted') return;
+        const date = day.leave_date;
+        if (date && inMonth(date, state.month)) (leaveByDate[date] = leaveByDate[date] || []).push(day);
+      });
     });
     ots.items.forEach(function (row) {
-      if (inMonth(row.date, state.month)) (otByDate[row.date] = otByDate[row.date] || []).push(row);
+      (row.days || []).forEach(function (day) {
+        if (day.status === 'deleted') return;
+        const date = day.work_date;
+        if (date && inMonth(date, state.month)) (otByDate[date] = otByDate[date] || []).push(day);
+      });
     });
 
     const names = ['一', '二', '三', '四', '五', '六', '日'];
@@ -46,14 +63,16 @@
       const out = d.getMonth() + 1 !== parts[1];
       let chips = '';
       (byDate[iso] || []).forEach(function (row) {
+        const shift = state.shifts.find(function (s) { return s.id === row.shift_id; }) || {};
         const label = document.getElementById('filterEmployee').value ? shiftName(row.shift_id) : employeeName(row.employee_id) + ' · ' + shiftName(row.shift_id);
-        chips += '<span class="cal-chip" style="background:' + ((state.shifts.find(function (s) { return s.id === row.shift_id; }) || {}).color || '#eff6ff') + '22">' + App.escapeHtml(label) + '</span>';
+        const time = shift.start_time && shift.end_time ? (' ' + shift.start_time.slice(0, 5) + '-' + shift.end_time.slice(0, 5)) : '';
+        chips += '<span class="cal-chip" title="' + App.escapeHtml(label + time) + '" style="background:' + (shift.color || '#eff6ff') + '22">' + App.escapeHtml(label + time) + '</span>';
       });
-      (leaveByDate[iso] || []).forEach(function (row) {
-        chips += '<span class="cal-chip leave">请假 ' + App.hours(row.duration_hours) + 'h</span>';
+      (leaveByDate[iso] || []).forEach(function (day) {
+        chips += eventChip(day, 'leave', '请假', day.hours);
       });
-      (otByDate[iso] || []).forEach(function (row) {
-        chips += '<span class="cal-chip ot">加班 ' + App.hours(row.hours) + 'h</span>';
+      (otByDate[iso] || []).forEach(function (day) {
+        chips += eventChip(day, 'ot', '加班', day.hours);
       });
       if (!chips && (d.getDay() === 0 || d.getDay() === 6)) chips = '<span class="cal-chip rest">周末</span>';
       html += '<div class="cal-cell' + (out ? ' out' : '') + (iso === App.today() ? ' today' : '') + '">' +

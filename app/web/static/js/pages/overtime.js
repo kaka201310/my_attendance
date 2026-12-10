@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const state = { page: 1, approvalPage: 1, employees: [], items: [] };
+  const state = { page: 1, approvalPage: 1, employees: [], items: [], names: {}, types: [], detailHtml: {} };
 
   function asDateTime(value) {
     return value ? value.replace('T', ' ') + (value.length === 16 ? ':00' : '') : '';
@@ -13,6 +13,52 @@
   }
   function employeeParam() {
     return App.me.employee_id ? { employee_id: App.me.employee_id } : {};
+  }
+  function employeeName(id) { return state.names[id] || ('员工 #' + id); }
+  function yyyymmdd(value) { return value ? String(value).slice(0, 10).replace(/-/g, '') : ''; }
+  function requestLink(row, label) {
+    return '<a class="link-btn" href="/overtime-requests/' + row.id + '">' +
+      App.escapeHtml(label) + '</a>';
+  }
+  function subject(row) {
+    const date = yyyymmdd(row.date) || yyyymmdd(row.created_at);
+    return employeeName(row.employee_id) + '在' + (date || '未知日期') + '的加班申请';
+  }
+  function typeName(code) {
+    const t = state.types.find(function (x) { return x.code === code; });
+    return t ? t.name : code;
+  }
+  function requestId(row) { return row.request_no || ('#' + row.id); }
+  function timePart(value) { return value ? String(value).slice(11, 16) : '-'; }
+  function detailHtml(row) {
+    const days = row.days || [];
+    const rows = days.length
+      ? days.map(function (d) {
+          return '<tr><td class="mono">' + App.escapeHtml(d.work_date) + '</td>' +
+            '<td>' + App.escapeHtml(typeName(d.ot_type)) + '</td>' +
+            '<td class="mono">' + App.escapeHtml(timePart(d.start_time) + ' ~ ' + timePart(d.end_time)) + '</td>' +
+            '<td>' + App.escapeHtml(d.reason || d.work_content || '-') + '</td></tr>';
+        }).join('')
+      : '<tr><td class="empty" colspan="4">无按天明细</td></tr>';
+    state.detailHtml[row.id] = '<h4>' + App.escapeHtml(requestId(row)) + ' · ' +
+      App.escapeHtml(subject(row)) + '</h4>' +
+      '<table><thead><tr><th>加班日期</th><th>加班类型</th><th>起止时间</th><th>事由</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table>';
+    const activeDays = days.filter(function (d) { return d.status !== 'deleted'; });
+    const types = [];
+    activeDays.forEach(function (d) {
+      const name = typeName(d.ot_type);
+      if (types.indexOf(name) < 0) types.push(name);
+    });
+    const label = (types.length ? types.join('、') : '-') +
+      '，' + activeDays.length + '天，总计' + App.hours(row.hours) + '小时';
+    return '<a class="link-btn" href="/overtime-requests/' + row.id + '" data-detail="' + row.id + '">' +
+      App.escapeHtml(label) + '</a>';
+  }
+  function bindDetails() {
+    document.querySelectorAll('[data-detail]').forEach(function (el) {
+      App.bindHoverCard(el, state.detailHtml[el.dataset.detail] || '');
+    });
   }
   function employeeField() {
     if (App.me.employee_id) return '';
@@ -27,9 +73,10 @@
     }));
     document.getElementById('otRows').innerHTML = (data.items || []).length
       ? data.items.map(function (row) {
-          return '<tr><td class="mono">#' + row.id + '</td><td class="mono">' + row.date + '</td><td class="mono">' + row.start_time.slice(11) + ' ~ ' + row.end_time.slice(11) + '</td><td class="mono">' + App.hours(row.hours) + ' h</td><td>' + App.badge(row.ot_type) + '</td><td>' + App.badge(row.compensation) + '</td><td>' + App.escapeHtml(row.reason || '-') + '</td><td>' + App.badge(row.status) + '</td></tr>';
+          return '<tr><td class="mono">' + App.escapeHtml(requestId(row)) + '</td><td>' + requestLink(row, subject(row)) + '</td><td>' + detailHtml(row) + '</td><td>' + App.badge(row.status) + '</td></tr>';
         }).join('')
-      : '<tr><td colspan="8" class="table-empty">暂无加班单</td></tr>';
+      : '<tr><td colspan="4" class="table-empty">暂无加班单</td></tr>';
+    bindDetails();
     App.renderPager(document.getElementById('otPager'), data, function (page) { state.page = page; loadList(); });
   }
 
@@ -51,16 +98,17 @@
     state.items = data.items || [];
     document.getElementById('statPending').textContent = data.total;
     if (!App.can('overtime:approve')) {
-      document.getElementById('approvalRows').innerHTML = '<tr><td colspan="7" class="table-empty">当前账号无加班审批权限</td></tr>';
+      document.getElementById('approvalRows').innerHTML = '<tr><td colspan="6" class="table-empty">当前账号无加班审批权限</td></tr>';
       return;
     }
     document.getElementById('approvalRows').innerHTML = (data.items || []).length
       ? data.items.map(function (row) {
-          return '<tr><td class="mono">#' + row.id + '</td><td class="mono">' + row.date + '</td><td class="mono">' + App.hours(row.hours) + ' h</td><td>' + App.badge(row.ot_type) + '</td><td>' + App.badge(row.compensation) + '</td><td>' + App.escapeHtml(row.reason || '-') + '</td><td>' +
+          return '<tr><td class="mono">' + App.escapeHtml(requestId(row)) + '</td><td>' + requestLink(row, subject(row)) + '</td><td>' + detailHtml(row) + '</td><td class="mono">' + App.hours(row.hours) + ' h</td><td>' + App.badge(row.status) + '</td><td>' +
             '<button class="btn btn-sm btn-success" data-ot="' + row.id + '" data-action="approve">通过</button> ' +
             '<button class="btn btn-sm btn-danger" data-ot="' + row.id + '" data-action="reject">驳回</button></td></tr>';
         }).join('')
-      : '<tr><td colspan="7" class="table-empty">暂无待审批加班单</td></tr>';
+      : '<tr><td colspan="6" class="table-empty">暂无待审批加班单</td></tr>';
+    bindDetails();
     App.renderPager(document.getElementById('approvalPager'), data, function (page) { state.approvalPage = page; loadApprovals(); });
     document.querySelectorAll('[data-ot]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
@@ -80,7 +128,7 @@
           : '<label class="field"><span>驳回意见</span><textarea id="rejectReason" placeholder="请填写驳回原因"></textarea></label>';
 
         const confirmed = await App.dialog({
-          title: (approve ? '通过' : '驳回') + '加班单 #' + btn.dataset.ot,
+          title: (approve ? '通过' : '驳回') + '加班单 ' + requestId(row),
           content: content,
           okText: approve ? '通过' : '驳回',
           onOpen: function (modal) {
@@ -121,8 +169,13 @@
 
   window.Page = {
     async init() {
-      const employees = await App.get('/api/employees', { page_size: 200 });
+      const [employees, types] = await Promise.all([
+        App.get('/api/employees', { page_size: 200 }),
+        App.get('/api/overtime-types')
+      ]);
       state.employees = employees.items || [];
+      state.employees.forEach(function (e) { state.names[e.id] = e.name; });
+      state.types = types || [];
       App.bindTabs(document.getElementById('overtimeTabs'));
       document.getElementById('otStatus').addEventListener('change', function () { state.page = 1; loadList(); });
       document.getElementById('applyBtn').addEventListener('click', function () {
@@ -131,7 +184,9 @@
           content: '<div class="form-grid">' + employeeField() +
             '<label class="field"><span>加班日期</span><input type="date" id="otDate" value="' + App.today() + '"></label>' +
             '<label class="field"><span>补偿方式</span><select id="otComp"><option value="compoff">调休</option><option value="pay">计薪</option></select></label>' +
-            '<div class="field full"><span>加班类型</span><div class="small muted">由工作日历按加班日期自动判定（工作日 / 周末 / 法定节假日 / 调休上班）</div></div>' +
+            '<label class="field"><span>加班类型</span><select id="otType">' + state.types.map(function (t) {
+              return '<option value="' + t.code + '">' + App.escapeHtml(t.name) + '</option>';
+            }).join('') + '</select></label>' +
             '<label class="field"><span>开始时间</span><input type="datetime-local" id="otStart" value="' + localNow() + '"></label>' +
             '<label class="field"><span>结束时间</span><input type="datetime-local" id="otEnd"></label>' +
             '<label class="field full"><span>事由</span><textarea id="otReason" placeholder="请说明加班事由"></textarea></label></div>',
@@ -141,6 +196,7 @@
               start_time: asDateTime(modal.querySelector('#otStart').value),
               end_time: asDateTime(modal.querySelector('#otEnd').value),
               compensation: modal.querySelector('#otComp').value,
+              ot_type: modal.querySelector('#otType').value,
               work_content: modal.querySelector('#otReason').value,
               reason: modal.querySelector('#otReason').value
             };

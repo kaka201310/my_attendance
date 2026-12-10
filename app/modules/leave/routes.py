@@ -37,6 +37,13 @@ def apply_leave():
     return ok(service.create(_employee(), data))
 
 
+@bp.get("/leave-requests/<int:request_id>")
+@login_required
+def get_leave_request(request_id):
+    """申请详情：按天明细与审批进度。"""
+    return ok(service.detail(current_user, request_id))
+
+
 @bp.post("/leave-requests/<int:request_id>/approve")
 @login_required
 @require("leave:approve")

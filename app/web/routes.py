@@ -84,6 +84,25 @@ def overtime():
     return _page("overtime", "加班管理")
 
 
+def _request_detail(kind, title, request_id):
+    return render_template(
+        "request_detail.html", page=kind, title=title, nav=NAV,
+        me=profile(current_user), kind=kind, request_id=request_id,
+    )
+
+
+@bp.get("/leave-requests/<int:request_id>")
+@login_required
+def leave_request_detail(request_id):
+    return _request_detail("leave", "请假申请详情", request_id)
+
+
+@bp.get("/overtime-requests/<int:request_id>")
+@login_required
+def overtime_request_detail(request_id):
+    return _request_detail("overtime", "加班申请详情", request_id)
+
+
 @bp.get("/report")
 @login_required
 def report():

@@ -19,8 +19,9 @@ class Approval(Base):
     def to_dict(self, fields=None):
         return {
             "id": self.id, "biz_type": self.biz_type, "biz_id": self.biz_id,
-            "approver_id": self.approver_id, "action": self.action,
+            "node": self.node, "approver_id": self.approver_id, "action": self.action,
             "comment": self.comment,
+            "acted_at": self.acted_at.isoformat(sep=" ") if self.acted_at else None,
         }
 
 

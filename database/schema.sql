@@ -388,6 +388,7 @@ CREATE TABLE IF NOT EXISTS lv_grant (
 
 CREATE TABLE IF NOT EXISTS lv_request (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  request_no VARCHAR(20) DEFAULT NULL COMMENT '业务编号 LO + yyMMdd + - + 5 位序号，如 LO261210-00001',
   employee_id BIGINT UNSIGNED NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT 'draft/pending/approved/rejected/cancelled',
   approver_id BIGINT UNSIGNED DEFAULT NULL,
@@ -396,6 +397,7 @@ CREATE TABLE IF NOT EXISTS lv_request (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uk_request_no (request_no),
   KEY idx_emp (employee_id),
   KEY idx_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请假审批容器（混提：一个申请含多个假别的 lv_request_day）';
@@ -406,6 +408,8 @@ CREATE TABLE IF NOT EXISTS lv_request_day (
   employee_id BIGINT UNSIGNED NOT NULL,
   type_id BIGINT UNSIGNED NOT NULL,
   leave_date DATE NOT NULL COMMENT '请假日期，重放主排序键',
+  start_time DATETIME DEFAULT NULL COMMENT '请假起止时间（展示用，按 leave_date + hours 计算）',
+  end_time DATETIME DEFAULT NULL COMMENT '请假起止时间（展示用）',
   hours DECIMAL(6,2) NOT NULL COMMENT '当天时长',
   period VARCHAR(16) NOT NULL DEFAULT 'full' COMMENT 'full/morning/afternoon/custom',
   reason VARCHAR(500) DEFAULT NULL,
@@ -428,6 +432,7 @@ CREATE TABLE IF NOT EXISTS lv_request_day (
 -- ============================================================
 CREATE TABLE IF NOT EXISTS ot_request (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  request_no VARCHAR(20) DEFAULT NULL COMMENT '业务编号 OT + yyMMdd + - + 5 位序号，如 OT261210-00001',
   employee_id BIGINT UNSIGNED NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT 'draft/pending/approved/rejected/cancelled',
   approver_id BIGINT UNSIGNED DEFAULT NULL,
@@ -436,6 +441,7 @@ CREATE TABLE IF NOT EXISTS ot_request (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uk_request_no (request_no),
   KEY idx_emp (employee_id),
   KEY idx_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='加班审批容器（混提：一个提交含多天的 ot_request_day）';

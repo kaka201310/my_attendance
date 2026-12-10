@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const state = { page: 1, approvalPage: 1, types: [], names: {}, employees: [] };
+  const state = { page: 1, approvalPage: 1, types: [], names: {}, employees: [], detailHtml: {} };
 
   function asDateTime(value) {
     return value ? value.replace('T', ' ') + (value.length === 16 ? ':00' : '') : '';
@@ -15,7 +15,58 @@
     const t = state.types.find(function (x) { return x.id === id; });
     return t ? t.name : ('假别 #' + id);
   }
+  function typeNames(ids) {
+    return (ids || []).map(typeName).join('、') || '-';
+  }
   function employeeName(id) { return state.names[id] || ('员工 #' + id); }
+  function yyyymmdd(value) { return value ? String(value).slice(0, 10).replace(/-/g, '') : ''; }
+  function requestLink(row, label) {
+    return '<a class="link-btn" href="/leave-requests/' + row.id + '">' +
+      App.escapeHtml(label) + '</a>';
+  }
+  function subject(row) {
+    const date = yyyymmdd(row.start_date) || yyyymmdd(row.created_at);
+    return employeeName(row.employee_id) + '在' + (date || '未知日期') + '的请假申请';
+  }
+  function requestId(row) { return row.request_no || ('#' + row.id); }
+  function timePart(value) { return value ? String(value).slice(11, 16) : '-'; }
+  function dayRange(day) {
+    if (day.start_time && day.end_time) {
+      return timePart(day.start_time) + ' ~ ' + timePart(day.end_time);
+    }
+    const period = { full: '全天', morning: '上午', afternoon: '下午', am: '上午', pm: '下午' }[day.period] || '自定义';
+    return period + ' · ' + App.hours(day.hours) + ' h';
+  }
+  function detailHtml(row) {
+    const days = row.days || [];
+    const rows = days.length
+      ? days.map(function (d) {
+          return '<tr><td class="mono">' + App.escapeHtml(d.leave_date) + '</td>' +
+            '<td>' + App.escapeHtml(typeName(d.type_id)) + '</td>' +
+            '<td class="mono">' + App.escapeHtml(dayRange(d)) + '</td>' +
+            '<td>' + App.escapeHtml(d.reason || '-') + '</td></tr>';
+        }).join('')
+      : '<tr><td class="empty" colspan="4">无按天明细</td></tr>';
+    state.detailHtml[row.id] = '<h4>' + App.escapeHtml(requestId(row)) + ' · ' +
+      App.escapeHtml(subject(row)) + '</h4>' +
+      '<table><thead><tr><th>请假日期</th><th>假类</th><th>起止时间</th><th>事由</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table>';
+    const activeDays = days.filter(function (d) { return d.status !== 'deleted'; });
+    const types = [];
+    activeDays.forEach(function (d) {
+      const name = typeName(d.type_id);
+      if (types.indexOf(name) < 0) types.push(name);
+    });
+    const label = (types.length ? types.join('、') : '-') +
+      '，' + activeDays.length + '天，总计' + App.hours(row.duration_hours) + '小时';
+    return '<a class="link-btn" href="/leave-requests/' + row.id + '" data-detail="' + row.id + '">' +
+      App.escapeHtml(label) + '</a>';
+  }
+  function bindDetails() {
+    document.querySelectorAll('[data-detail]').forEach(function (el) {
+      App.bindHoverCard(el, state.detailHtml[el.dataset.detail] || '');
+    });
+  }
   function employeeParam() {
     const id = App.me.employee_id;
     return id ? { employee_id: id } : {};
@@ -34,10 +85,11 @@
     document.getElementById('leaveRows').innerHTML = (data.items || []).length
       ? data.items.map(function (row) {
           const canCancel = row.status === 'pending' && App.me.employee_id === row.employee_id;
-          return '<tr><td class="mono">#' + row.id + '</td><td>' + App.escapeHtml(typeName(row.type_id)) + '</td><td class="mono">' + row.start_time + '</td><td class="mono">' + row.end_time + '</td><td class="mono">' + App.hours(row.duration_hours) + ' h</td><td>' + App.escapeHtml(row.reason || '-') + '</td><td>' + App.badge(row.status) + '</td><td>' +
-            (canCancel ? '<button class="btn btn-sm btn-danger" data-cancel="' + row.id + '">撤销</button>' : '<span class="faint">—</span>') + '</td></tr>';
+          return '<tr><td class="mono">' + App.escapeHtml(requestId(row)) + '</td><td>' + requestLink(row, subject(row)) + '</td><td>' + detailHtml(row) + '</td><td>' + App.badge(row.status) +
+            (canCancel ? ' <button class="btn btn-sm btn-danger" data-cancel="' + row.id + '">撤销</button>' : '') + '</td></tr>';
         }).join('')
-      : '<tr><td colspan="8" class="table-empty">暂无请假单</td></tr>';
+      : '<tr><td colspan="4" class="table-empty">暂无请假单</td></tr>';
+    bindDetails();
     App.renderPager(document.getElementById('leavePager'), data, function (page) { state.page = page; loadList(); });
     document.querySelectorAll('[data-cancel]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
@@ -76,11 +128,12 @@
     }
     document.getElementById('approvalRows').innerHTML = (data.items || []).length
       ? data.items.map(function (row) {
-          return '<tr><td class="mono">#' + row.id + '</td><td>' + App.escapeHtml(typeName(row.type_id)) + '</td><td class="mono">' + row.start_time + ' ~ ' + row.end_time + '</td><td class="mono">' + App.hours(row.duration_hours) + ' h</td><td>' + App.escapeHtml(row.reason || '-') + '</td><td>' +
+          return '<tr><td class="mono">' + App.escapeHtml(requestId(row)) + '</td><td>' + requestLink(row, subject(row)) + '</td><td>' + detailHtml(row) + '</td><td class="mono">' + App.hours(row.duration_hours) + ' h</td><td>' + App.badge(row.status) + '</td><td>' +
             '<button class="btn btn-sm btn-success" data-leave="' + row.id + '" data-action="approve">通过</button> ' +
             '<button class="btn btn-sm btn-danger" data-leave="' + row.id + '" data-action="reject">驳回</button></td></tr>';
         }).join('')
       : '<tr><td colspan="6" class="table-empty">暂无待审批请假单</td></tr>';
+    bindDetails();
     App.renderPager(document.getElementById('approvalPager'), data, function (page) { state.approvalPage = page; loadApprovals(); });
     document.querySelectorAll('[data-leave]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
@@ -105,7 +158,7 @@
 
   async function loadMonthHours() {
     const data = await App.get('/api/leave-requests', Object.assign({}, employeeParam(), { status: 'approved', page_size: 200 }));
-    const total = (data.items || []).filter(function (r) { return r.start_time.slice(0, 7) === App.month(); })
+    const total = (data.items || []).filter(function (r) { return (r.start_date || '').slice(0, 7) === App.month(); })
       .reduce(function (sum, r) { return sum + Number(r.duration_hours || 0); }, 0);
     document.getElementById('statMonth').textContent = App.hours(total);
   }

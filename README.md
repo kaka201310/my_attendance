@@ -98,8 +98,10 @@ admin 账号的口令一致。
 | 工作台 | `/dashboard` | 当日排班/打卡、待办审批、近 7 日日报、调休余额 |
 | 排班管理 | `/schedule` | 月历视图、按考勤组/模板生成、班次调整、调班审批 |
 | 打卡管理 | `/punch` | 打卡流水、代打卡、补卡申请与审批 |
-| 请假管理 | `/leave` | 申请、余额、撤销、审批 |
-| 加班管理 | `/overtime` | 申请（类型由日历判定）、认定工时审批、调休余额 |
+| 请假管理 | `/leave` | 选择假别申请、余额、撤销、审批；列表待审批置顶，以业务编号 `LO261210-00001` 展示 ID，详情列显示「假类列表，N天，总计X小时」并可点击/hover 跳转，hover 按 `lv_request_day` 展开请假日期/假类/起止时间/事由 |
+| 加班管理 | `/overtime` | 选择加班类型申请、认定工时审批、调休余额；列表待审批置顶，以业务编号 `OT261210-00001` 展示 ID，详情列显示「加班类型列表，N天，总计X小时」并可点击/hover 跳转，hover 按 `ot_request_day` 展开加班日期/加班类型/起止时间/事由 |
+| 请假申请详情 | `/leave-requests/<id>` | 按天提交明细、审批进度时间线 |
+| 加班申请详情 | `/overtime-requests/<id>` | 按天提交明细、审批进度时间线 |
 | 考勤报表 | `/report` | 日报/月报、重算、Excel 导出 |
 | 组织与班次 | `/admin` | 员工、部门、考勤组规则、班次、工作日历、排班模板 |
 | 移动打卡 | `/m/punch` | 手机端定位打卡与当日流水 |
@@ -120,7 +122,11 @@ flask seed-calendar --year 2026                     :: 导入年度周末基线
 POST /api/auth/login        {"username":"admin","password":"管理员设置的口令"}
 POST /api/punches           {"employee_id":1,"punch_type":"in","punch_time":"2026-12-04 09:05:00"}
 POST /api/leave-requests    {"days":[{"type_id":2,"leave_date":"2026-12-04","hours":2}]}
-POST /api/overtime-requests {"days":[{"start_time":"2026-12-04 18:00:00","end_time":"2026-12-04 20:00:00","compensation":"compoff"}]}
+POST /api/overtime-requests {"days":[{"start_time":"2026-12-04 18:00:00","end_time":"2026-12-04 20:00:00","compensation":"compoff","ot_type":"auto"}]}
+GET  /api/leave-types                      :: 假别选项
+GET  /api/overtime-types                   :: 加班类型选项（auto/workday/makeup_work/weekend/holiday）
+GET  /api/leave-requests/<id>              :: 请假申请详情（业务编号 + 按天明细 + 审批进度）
+GET  /api/overtime-requests/<id>           :: 加班申请详情（业务编号 + 按天明细 + 审批进度）
 GET  /api/daily?employee_id=1
 GET  /api/monthly?month=2026-12
 GET  /api/reports/export?month=2026-12
@@ -135,6 +141,8 @@ GET  /api/reports/export?month=2026-12
 数据模型为当前新建模的 **30 张表**：工作日历驱动加班类型与工作日判定，排班支持模板套用与跨天时间点冗余，`att_schedule_segment` 在生成排班时物化工时/休息段，规则下沉到考勤组，加班审批支持认定工时。
 
 假期额度改为**批次 + 按天重放**模型：`lv_grant` 只记授予（顺延/新授/加班折算）与有效期，`lv_request` 是审批容器（支持一次混提多个假别），`lv_request_day` 是实际按天假单实体（含按天删除状态与留痕）。加班同构：`ot_request` 为审批容器，`ot_request_day` 为按天实体，支持混提与单天删除。余额不存可变汇总列，按 `leave_date` 升序 + FEFO 重放推导；取消或删天只改单据状态，额度自动归位。加班审批通过事件追加一条 `compoff` 授予批次。
+
+提交校验：同一员工待审批/已通过的同类单据（请假与请假、加班与加班）其按天明细时间段不得重叠（`app/domain/overlap.py`，半开区间相交即拒绝、首尾相接允许，员工行锁防并发）；撤销、驳回或删除明细后释放占用。
 
 日报为异步准实时：业务操作只在同事务内向 `att_recalc_task` 登记待重算日期，后台 worker 每 3 秒去重消费并调用唯一实现 `calculate_daily`；月报保持手动触发（`flask recalc --month` 或 `/api/daily/recalc`）。加班审批的调休入账同样改为领域事件：只写 `att_domain_event`，由请假与额度模块消费入账，加班模块不再直接写入额度表。失败事件保留在表中，`.env` 中 `RECALC_WORKER_ENABLED=0` 可关闭 worker。
 

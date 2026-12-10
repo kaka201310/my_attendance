@@ -63,6 +63,7 @@ class LeaveRequest(Timed):
 
     __tablename__ = "lv_request"
 
+    request_no = db.Column(db.String(20), unique=True)
     employee_id = db.Column(db.BigInteger, nullable=False)
     status = db.Column(db.String(16), nullable=False, default="pending")
     approver_id = db.Column(db.BigInteger)
@@ -76,15 +77,20 @@ class LeaveRequest(Timed):
             .order_by(LeaveRequestDay.leave_date, LeaveRequestDay.id)
         ).all()
         active = [d for d in days if d.status == "active"]
+        first = active[0] if active else (days[0] if days else None)
+        start = min((d.leave_date for d in active), default=None)
+        end = max((d.leave_date for d in active), default=None)
         return {
-            "id": self.id, "employee_id": self.employee_id,
+            "id": self.id, "request_no": self.request_no, "employee_id": self.employee_id,
             "status": self.status, "approver_id": self.approver_id,
+            "created_at": self.created_at.isoformat(sep=" ") if self.created_at else None,
             "approved_at": self.approved_at.isoformat(sep=" ") if self.approved_at else None,
             "approve_comment": self.approve_comment,
             "type_ids": sorted({d.type_id for d in active}),
-            "start_date": min((d.leave_date for d in active), default=None),
-            "end_date": max((d.leave_date for d in active), default=None),
+            "start_date": start.isoformat() if start else None,
+            "end_date": end.isoformat() if end else None,
             "duration_hours": float(sum((d.hours for d in active), 0)),
+            "reason": first.reason if first else None,
             "days": [d.to_dict() for d in days],
         }
 
@@ -98,6 +104,8 @@ class LeaveRequestDay(Timed):
     employee_id = db.Column(db.BigInteger, nullable=False)
     type_id = db.Column(db.BigInteger, nullable=False)
     leave_date = db.Column(db.Date, nullable=False)
+    start_time = db.Column(db.DateTime)
+    end_time = db.Column(db.DateTime)
     hours = db.Column(db.Numeric(6, 2), nullable=False)
     period = db.Column(db.String(16), nullable=False, default="full")
     reason = db.Column(db.String(500))
@@ -111,8 +119,10 @@ class LeaveRequestDay(Timed):
     def to_dict(self, fields=None):
         return {
             "id": self.id, "request_id": self.request_id,
-            "employee_id": self.employee_id, "type_id": self.type_id,
+            "employee_id": self.employee_id,             "type_id": self.type_id,
             "leave_date": self.leave_date.isoformat(),
+            "start_time": self.start_time.isoformat(sep=" ") if self.start_time else None,
+            "end_time": self.end_time.isoformat(sep=" ") if self.end_time else None,
             "hours": float(self.hours), "period": self.period,
             "reason": self.reason, "status": self.status,
             "approved_at": self.approved_at.isoformat(sep=" ") if self.approved_at else None,

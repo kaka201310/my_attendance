@@ -35,6 +35,13 @@ def apply_overtime():
     return ok(service.create(_employee(), data))
 
 
+@bp.get("/overtime-requests/<int:request_id>")
+@login_required
+def get_overtime_request(request_id):
+    """申请详情：按天明细与审批进度。"""
+    return ok(service.detail(current_user, request_id))
+
+
 @bp.post("/overtime-requests/<int:request_id>/approve")
 @login_required
 @require("overtime:approve")
@@ -73,3 +80,10 @@ def delete_overtime_day(day_id):
 @login_required
 def compoff():
     return ok(service.compoff(current_user, _employee()))
+
+
+@bp.get("/overtime-types")
+@login_required
+def overtime_types():
+    """加班申请表单的加班类型选项。"""
+    return ok(service.types())

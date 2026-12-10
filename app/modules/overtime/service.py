@@ -8,12 +8,13 @@ ot_request 是审批容器，业务字段全在 ot_request_day；
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 
+from app.common.codes import assign_request_no
 from app.common.errors import BadRequestError, ForbiddenError, NotFoundError
 from app.common.security import own_employee_id, scoped_employee_ids
 from app.common.utils import D, daterange, hours_between, money, now, parse_date, parse_dt
-from app.domain import approval, events
+from app.domain import approval, events, overlap
 from app.extensions import db
 from app.models.org import Employee
 from app.models.leave import LeaveType
@@ -26,6 +27,19 @@ COMPOFF_RATE = {"workday": D("1"), "weekend": D("1.5"),
 
 DAY_TYPE_TO_OT = {"workday": "workday", "makeup_work": "makeup_work",
                   "weekend": "weekend", "holiday": "holiday"}
+
+# 申请表单可选的加班类型；auto 表示由工作日历判定
+OT_TYPES = [
+    {"code": "auto", "name": "自动判定"},
+    {"code": "workday", "name": "工作日"},
+    {"code": "makeup_work", "name": "调休上班"},
+    {"code": "weekend", "name": "周末"},
+    {"code": "holiday", "name": "法定节假日"},
+]
+
+
+def types():
+    return OT_TYPES
 
 
 def resolve_ot_type(day):
@@ -73,9 +87,16 @@ def _build_day_spec(start, end, data):
     hours = hours_between(start, end)
     if hours <= 0:
         raise BadRequestError("加班时长必须大于 0")
+    selected = data.get("ot_type") or "auto"
+    if selected == "auto":
+        ot_type = resolve_ot_type(start.date())
+    elif selected in {item["code"] for item in OT_TYPES}:
+        ot_type = selected
+    else:
+        raise BadRequestError("加班类型无效")
     return {
         "start_time": start, "end_time": end, "hours": hours,
-        "work_date": start.date(), "ot_type": resolve_ot_type(start.date()),
+        "work_date": start.date(), "ot_type": ot_type,
         "compensation": data.get("compensation", "compoff"),
         "work_content": data.get("work_content"),
         "reason": data.get("reason"),
@@ -97,9 +118,14 @@ def create(employee_id, data):
         if spec["hours"] > max_hours:
             raise BadRequestError(f"单日加班不得超过 {float(max_hours):g} 小时")
 
+    # 同一员工待审批/已通过的加班单不得有时间重叠
+    overlap.ensure_no_overlap(
+        employee_id, specs, OvertimeRequest, OvertimeRequestDay, "加班", "work_date"
+    )
+
     request = OvertimeRequest(employee_id=employee_id, status="pending")
     db.session.add(request)
-    db.session.flush()
+    assign_request_no(request, "OT")
     for spec in specs:
         db.session.add(OvertimeRequestDay(
             request_id=request.id, employee_id=employee_id,
@@ -113,6 +139,26 @@ def create(employee_id, data):
     return request.to_dict()
 
 
+def detail(user, request_id):
+    """申请详情：按天明细 + 审批进度，带数据范围校验。"""
+    from app.models.auth import User
+
+    request = db.session.get(OvertimeRequest, request_id)
+    if request is None:
+        raise NotFoundError("加班单不存在")
+    visible = scoped_employee_ids(user)
+    if visible is not None and request.employee_id not in visible:
+        raise ForbiddenError("无权查看该加班单")
+
+    employee = db.session.get(Employee, request.employee_id)
+    approver = db.session.get(User, request.approver_id) if request.approver_id else None
+    data = request.to_dict()
+    data["employee_name"] = employee.name if employee else ("员工 #%s" % request.employee_id)
+    data["approver_name"] = (approver.real_name or approver.username) if approver else None
+    data["approvals"] = approval.history("overtime", request_id)
+    return data
+
+
 def query(user, employee_id=None, status=None):
     query = select(OvertimeRequest)
     if employee_id:
@@ -123,7 +169,9 @@ def query(user, employee_id=None, status=None):
             query = query.where(OvertimeRequest.employee_id.in_(visible or [-1]))
     if status:
         query = query.where(OvertimeRequest.status == status)
-    return query.order_by(OvertimeRequest.id.desc())
+    # 待审批置顶，其余按创建时间/ID 倒序
+    pending_first = case((OvertimeRequest.status == "pending", 0), else_=1)
+    return query.order_by(pending_first.asc(), OvertimeRequest.id.desc())
 
 
 def _active_days(request_id):

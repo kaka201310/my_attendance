@@ -4,12 +4,13 @@ lv_request 只是审批容器，业务字段全在 lv_request_day；
 额度由 balance.py 按天重放推导，服务层只负责写事实表与状态流转。
 """
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 
+from app.common.codes import assign_request_no
 from app.common.errors import BadRequestError, ForbiddenError, NotFoundError
 from app.common.security import own_employee_id, scoped_employee_ids
 from app.common.utils import D, daterange, hours_between, now, parse_date, parse_dt
-from app.domain import approval, events
+from app.domain import approval, events, overlap
 from app.extensions import db
 from app.modules.leave import balance
 from app.models.leave import LeaveRequest, LeaveRequestDay, LeaveType
@@ -23,8 +24,20 @@ def _type(type_id):
     return leave_type
 
 
+def _derived_times(day, hours, period, item=None):
+    """由请假日期、时段和时长推导展示用起止时间；显式时间优先。"""
+    from datetime import datetime, timedelta
+
+    item = item or {}
+    if item.get("start_time") and item.get("end_time"):
+        return parse_dt(item["start_time"]), parse_dt(item["end_time"])
+    start_hour = 13 if period in ("afternoon", "pm") else 9
+    start = datetime.combine(day, datetime.min.time()) + timedelta(hours=start_hour)
+    return start, start + timedelta(hours=float(hours))
+
+
 def _normalize_days(data):
-    """把请求归一为 [{type_id, leave_date, hours, period, reason}]。
+    """把请求归一为 [{type_id, leave_date, start_time, end_time, hours, period, reason}]。
 
     支持两种入参：
     - days 数组（混提，每个假别可不同）
@@ -38,11 +51,15 @@ def _normalize_days(data):
             hours = D(item.get("hours"))
             if hours <= 0:
                 raise BadRequestError("请假时长必须大于 0")
+            day = parse_date(item["leave_date"])
+            period = item.get("period", "full")
+            start, end = _derived_times(day, hours, period, item)
             result.append({
                 "type_id": int(item["type_id"]),
-                "leave_date": parse_date(item["leave_date"]),
+                "leave_date": day,
+                "start_time": start, "end_time": end,
                 "hours": hours,
-                "period": item.get("period", "full"),
+                "period": period,
                 "reason": item.get("reason") or data.get("reason"),
             })
         return result
@@ -63,6 +80,7 @@ def _normalize_days(data):
         if day_hours > 0:
             result.append({
                 "type_id": int(type_id), "leave_date": day,
+                "start_time": day_start, "end_time": day_end,
                 "hours": day_hours, "period": "custom" if day_hours < 8 else "full",
                 "reason": data.get("reason"),
             })
@@ -85,19 +103,44 @@ def create(employee_id, data):
             raise BadRequestError("超过单次请假上限")
 
     balance.check_quota(employee_id, specs)
+    # 同一员工待审批/已通过的假单不得有时间重叠
+    overlap.ensure_no_overlap(
+        employee_id, specs, LeaveRequest, LeaveRequestDay, "请假", "leave_date"
+    )
 
     request = LeaveRequest(employee_id=employee_id, status="pending")
     db.session.add(request)
-    db.session.flush()
+    assign_request_no(request, "LO")
     for spec in specs:
         db.session.add(LeaveRequestDay(
             request_id=request.id, employee_id=employee_id,
             type_id=spec["type_id"], leave_date=spec["leave_date"],
+            start_time=spec.get("start_time"), end_time=spec.get("end_time"),
             hours=spec["hours"], period=spec["period"], reason=spec["reason"],
             attachment_ids=data.get("attachments"), status="active",
         ))
     db.session.commit()
     return request.to_dict()
+
+
+def detail(user, request_id):
+    """申请详情：按天明细 + 审批进度，带数据范围校验。"""
+    from app.models.auth import User
+
+    request = db.session.get(LeaveRequest, request_id)
+    if request is None:
+        raise NotFoundError("请假单不存在")
+    visible = scoped_employee_ids(user)
+    if visible is not None and request.employee_id not in visible:
+        raise ForbiddenError("无权查看该请假单")
+
+    employee = db.session.get(Employee, request.employee_id)
+    approver = db.session.get(User, request.approver_id) if request.approver_id else None
+    data = request.to_dict()
+    data["employee_name"] = employee.name if employee else ("员工 #%s" % request.employee_id)
+    data["approver_name"] = (approver.real_name or approver.username) if approver else None
+    data["approvals"] = approval.history("leave", request_id)
+    return data
 
 
 def query(user, employee_id=None, status=None):
@@ -110,7 +153,9 @@ def query(user, employee_id=None, status=None):
             query = query.where(LeaveRequest.employee_id.in_(visible or [-1]))
     if status:
         query = query.where(LeaveRequest.status == status)
-    return query.order_by(LeaveRequest.id.desc())
+    # 待审批置顶，其余按创建时间/ID 倒序
+    pending_first = case((LeaveRequest.status == "pending", 0), else_=1)
+    return query.order_by(pending_first.asc(), LeaveRequest.id.desc())
 
 
 def _active_days(request_id):

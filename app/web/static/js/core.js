@@ -165,6 +165,36 @@
     if (next) next.addEventListener('click', function () { if (page < pages) onGo(page + 1); });
   }
 
+  let hoverCardEl = null;
+  function ensureHoverCard() {
+    if (!hoverCardEl) {
+      hoverCardEl = document.createElement('div');
+      hoverCardEl.className = 'hover-card';
+      hoverCardEl.style.display = 'none';
+      document.body.appendChild(hoverCardEl);
+    }
+    return hoverCardEl;
+  }
+  function hideHoverCard() {
+    if (hoverCardEl) hoverCardEl.style.display = 'none';
+  }
+  function bindHoverCard(el, html) {
+    el.addEventListener('mouseenter', function () {
+      const card = ensureHoverCard();
+      card.innerHTML = html;
+      card.style.display = 'block';
+      const anchor = el.getBoundingClientRect();
+      const width = card.offsetWidth, height = card.offsetHeight;
+      let left = anchor.left;
+      let top = anchor.bottom + 6;
+      if (left + width > window.innerWidth - 12) left = Math.max(12, window.innerWidth - width - 12);
+      if (top + height > window.innerHeight - 12) top = Math.max(12, anchor.top - height - 6);
+      card.style.left = left + 'px';
+      card.style.top = top + 'px';
+    });
+    el.addEventListener('mouseleave', hideHoverCard);
+  }
+
   function bindTabs(root) {
     root.querySelectorAll('.tab').forEach(function (tab) {
       tab.addEventListener('click', function () {
@@ -190,6 +220,8 @@
     fillSelect: fillSelect,
     renderPager: renderPager,
     bindTabs: bindTabs,
+    bindHoverCard: bindHoverCard,
+    hideHoverCard: hideHoverCard,
     can: function (code) {
       return App.me.data_scope === 'all' || (App.me.permissions || []).indexOf(code) >= 0;
     },

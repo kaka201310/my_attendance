@@ -16,6 +16,7 @@ class OvertimeRequest(Timed):
 
     __tablename__ = "ot_request"
 
+    request_no = db.Column(db.String(20), unique=True)
     employee_id = db.Column(db.BigInteger, nullable=False)
     status = db.Column(db.String(16), nullable=False, default="pending")
     approver_id = db.Column(db.BigInteger)
@@ -31,8 +32,9 @@ class OvertimeRequest(Timed):
         active = [d for d in days if d.status == "active"]
         first = active[0] if active else (days[0] if days else None)
         return {
-            "id": self.id, "employee_id": self.employee_id,
+            "id": self.id, "request_no": self.request_no, "employee_id": self.employee_id,
             "status": self.status, "approver_id": self.approver_id,
+            "created_at": self.created_at.isoformat(sep=" ") if self.created_at else None,
             "approved_at": self.approved_at.isoformat(sep=" ") if self.approved_at else None,
             "approve_comment": self.approve_comment,
             "date": first.work_date.isoformat() if first else None,

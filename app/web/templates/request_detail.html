@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1 id="detailTitle">申请详情</h1><p id="detailSub">提交详情与审批进度</p></div>
+  <div class="head-actions"><a class="btn" id="backBtn" href="#">返回列表</a></div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:18px">
+  <div class="stat-card"><div class="stat-label">申请人</div><div class="stat-value" id="statEmployee" style="font-size:19px">—</div><div class="stat-foot" id="statEmployeeNo">&nbsp;</div></div>
+  <div class="stat-card"><div class="stat-label">提交时间</div><div class="stat-value" id="statCreated" style="font-size:17px">—</div><div class="stat-foot">发起申请时间</div></div>
+  <div class="stat-card"><div class="stat-label">当前状态</div><div class="stat-value" id="statStatus" style="font-size:19px">—</div><div class="stat-foot" id="statApprover">&nbsp;</div></div>
+  <div class="stat-card"><div class="stat-label">合计时长</div><div class="stat-value"><span id="statHours">—</span><span style="font-size:14px;margin-left:3px">h</span></div><div class="stat-foot">有效明细汇总</div></div>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>提交详情</h2><div class="sub" id="detailHint">按天明细</div></div></div>
+  <div class="card-body tight">
+    <div class="table-wrap"><table><thead id="detailHead"></thead><tbody id="detailRows"><tr><td colspan="8" class="table-empty">加载中…</td></tr></tbody></table></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><div><h2>审批进度</h2><div class="sub">从提交到审批结果的时间线</div></div></div>
+  <div class="card-body"><div class="timeline" id="timeline"><div class="small muted">加载中…</div></div></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>window.REQUEST_DETAIL = { kind: {{ kind|tojson }}, requestId: {{ request_id|tojson }} };</script>
+<script src="{{ url_for('web.static', filename='js/pages/request-detail.js') }}"></script>
+{% endblock %}

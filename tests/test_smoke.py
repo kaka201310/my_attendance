@@ -5,10 +5,38 @@ from datetime import date, timedelta
 
 from app import create_app
 from app.domain.events import process_domain_events
+from app.extensions import db
+from sqlalchemy import text
 
 DAY = date.today().isoformat()
 MONTH = date.today().strftime("%Y-%m")
 TEST_ADMIN_PASSWORD = os.getenv("TEST_ADMIN_PASSWORD")
+
+
+def purge_requests(keyword="测试"):
+    """清理历史测试生成的单据，避免时间段重叠校验因累积数据误判。
+
+    仅清理事由含「测试」字样的单据，不影响演示/手工录入数据。
+    """
+    app = create_app()
+    with app.app_context():
+        for prefix, biz, event in (("lv", "leave", None), ("ot", "overtime", "overtime_compoff")):
+            ids = [r[0] for r in db.session.execute(text(
+                f"SELECT DISTINCT request_id FROM {prefix}_request_day WHERE reason LIKE :r"
+            ), {"r": f"%{keyword}%"}).fetchall()]
+            if not ids:
+                continue
+            marks = ",".join(str(i) for i in ids)
+            db.session.execute(text(
+                f"DELETE FROM wf_approval WHERE biz_type = :b AND biz_id IN ({marks})"
+            ), {"b": biz})
+            if event:
+                db.session.execute(text(
+                    f"DELETE FROM att_domain_event WHERE event_type = :e AND ref_id IN ({marks})"
+                ), {"e": event})
+            db.session.execute(text(f"DELETE FROM {prefix}_request_day WHERE request_id IN ({marks})"))
+            db.session.execute(text(f"DELETE FROM {prefix}_request WHERE id IN ({marks})"))
+        db.session.commit()
 
 
 def login_as_admin(client):
@@ -19,6 +47,7 @@ def login_as_admin(client):
 
 
 def test_full_flow():
+    purge_requests()
     app = create_app()
     client = app.test_client()
 
@@ -104,6 +133,7 @@ def test_swap_and_correction_flow():
 
 def test_v2_calendar_template_and_recognition():
     """v2 模型：日历判定、模板排班、审批认定与单一调休账本。"""
+    purge_requests()
     app = create_app()
     client = app.test_client()
     assert login_as_admin(client).get_json()["code"] == 0
